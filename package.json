@@ -1,0 +1,26 @@
+{
+	"name": "puffcheek",
+	"private": true,
+	"type": "module",
+	"license": "MIT",
+	"scripts": {
+		"dev": "wrangler d1 migrations apply DB --local && wrangler dev",
+		"deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+		"test": "tsc && bun test"
+	},
+	"devDependencies": {
+		"@types/bun": "1.4.5",
+		"typescript": "7.1.2",
+		"wrangler": "4.93.0"
+	},
+	"cloudflare": {
+		"bindings": {
+			"DB": {
+				"description": "Holds the accounts, their encrypted keys and the call log."
+			},
+			"LIMIT": {
+				"description": "Limits how fast one IP address can call."
+			}
+		}
+	}
+}
