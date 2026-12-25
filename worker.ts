@@ -87,7 +87,6 @@ const fitted = async (html: string, env: Environment, origin: string) => {
 			"<html",
 			`<html data-front="${frontOf(origin)}"${env.STRIPE_KEY ? "" : " data-free"}${canShare(env) ? "" : " data-alone"}`,
 		)
-		.replace("<!--front-->", frontOf(origin))
 		.replace(
 			"<!--check-->",
 			check ? checkChip(Boolean(check.matches), ago(check.at)) : "",

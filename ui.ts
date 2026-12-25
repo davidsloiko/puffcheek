@@ -56,13 +56,8 @@ export const toggle = (name: string, label: string, text: string) =>
 
 const secret = `<div class="secret"><div class="key shape"><span></span></div>${copyButton("main wide")}</div>`;
 
-export const empty = (
-	title: string,
-	about: string,
-	next: string,
-	level = "h2",
-) =>
-	`<div class="empty"><${level}>${title}</${level}><p>${about}</p>${next}</div>`;
+export const empty = (title: string, about: string, next: string) =>
+	`<div class="empty"><h2>${title}</h2><p>${about}</p>${next}</div>`;
 
 export const labelled = (
 	label: string,
@@ -230,7 +225,7 @@ ${scripts
 <body>
 ${drawer}
 <header class="column">
-<a class="brand" href="/">${wordmark}<span class="unseen">${name}</span></a>
+<a class="brand" href="/"><img class="mark" src="/icon.svg" alt="" width="44" height="44">${wordmark}<span class="unseen">${name}</span></a>
 <nav aria-label="Main"><!--check-->${button("outline small out", "Log in", { address: "/login", picture: glyph("person"), more: ' data-enter="login"' })}${button("outline small in", "Account", { address: "/account", picture: glyph("person"), more: here === "/account" ? ' aria-current="page"' : "" })}</nav>
 </header>
 <main>

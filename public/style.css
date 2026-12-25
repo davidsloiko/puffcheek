@@ -431,6 +431,13 @@ code {
 	color: #fff;
 }
 
+.dark {
+	--back: var(--ink);
+	--turning: rgb(255 255 255 / 0.35);
+	--turner: #fff;
+	color: #fff;
+}
+
 .red {
 	--back: var(--bad);
 	--turning: rgb(255 255 255 / 0.35);
@@ -652,9 +659,22 @@ footer {
 	margin-right: 0.5rem;
 }
 
+.brand {
+	display: flex;
+	align-items: center;
+	gap: 0.6875rem;
+}
+
+.mark {
+	flex: none;
+	width: 2.75rem;
+	height: 2.75rem;
+}
+
 .wordmark {
 	display: block;
-	height: 2.375rem;
+	height: 1.6875rem;
+	margin-top: 0.25rem;
 	fill: var(--ink);
 }
 
@@ -744,105 +764,72 @@ main {
 }
 
 .hero {
-	width: 100%;
-	overflow-x: clip;
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-height: clamp(30rem, 37vw, 43rem);
+	overflow: clip;
+	background: var(--main);
+	color: #fff;
 }
 
-.stuck {
-	display: block;
-	overflow: visible;
-	fill: var(--ink);
+.hero:only-child {
+	flex: 1;
 }
 
-.parts {
+.hero h1 {
+	font-size: 5.5rem;
+	line-height: 1;
+	letter-spacing: -0.042em;
+}
+
+.hero p {
+	max-width: 26.5rem;
+	margin: 1.375rem 0 1.875rem;
+	font-size: 1.4375rem;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.hero .actions {
+	justify-content: flex-start;
+}
+
+.hero .split {
+	--rim: transparent;
+	color: var(--ink);
+}
+
+.hero :focus-visible {
+	outline-color: #fff;
+}
+
+.hero .column {
+	position: relative;
+	z-index: 1;
+	pointer-events: none;
+}
+
+.hero .column * {
+	pointer-events: auto;
+}
+
+.hamster {
+	--from: max(var(--gutter), (100% - 62.5rem) / 2);
 	position: absolute;
-}
-
-.eye {
-	transform-box: fill-box;
-	transform-origin: 50% 0;
-	animation: blink 6.5s infinite;
-}
-
-@keyframes blink {
-	0%,
-	96%,
-	100% {
-		transform: none;
-	}
-
-	98% {
-		transform: scaleY(0.4);
-	}
-}
-
-.hero .stuck {
-	width: calc(100% - 2 * var(--gutter));
-	max-width: 62.5rem;
-	margin-inline: auto;
-}
-
-.tall {
-	display: none;
+	right: 0;
+	bottom: 0;
+	width: min(100% - var(--from) - 28rem, 40vw, 50rem);
+	fill: #fff;
 }
 
 .lost {
-	width: 100%;
-	margin-bottom: 1.5rem;
+	right: var(--from);
+	width: min(100% - 2 * var(--from) - 26rem, 30rem);
 }
 
-.pitch {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 1.25rem 2rem;
-	margin-top: 1.75rem;
-}
-
-.pitch p {
-	max-width: 25rem;
-	color: var(--soft);
-	font-size: 1.25rem;
-	line-height: 1.4;
-	text-wrap: pretty;
-}
-
-.pitch .actions {
-	flex: none;
-}
-
-.hero + .column {
-	margin-top: 5rem;
-}
-
-.panels {
-	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: 2rem;
-}
-
-.panels .address {
-	grid-column: 1 / -1;
-	margin: 0;
-	color: var(--ink);
-	font-size: min(1.625rem, (100vw - 2 * var(--gutter)) / 33);
-	font-family: var(--mono);
-	letter-spacing: -0.02em;
-}
-
-.address b {
-	color: var(--link);
-	font-weight: inherit;
-}
-
-.panels h2 {
-	font-size: 1.375rem;
-}
-
-.panels p {
-	margin-top: 0.25rem;
-	color: var(--soft);
-	text-wrap: pretty;
+.holder :first-child {
+	fill: var(--ink);
 }
 
 .lead p {
@@ -883,12 +870,8 @@ main {
 	align-items: start;
 	column-gap: 4rem;
 	min-height: max(100dvh, var(--floor, 0px));
-	margin-top: 5.5rem;
+	margin-top: 1.75rem;
 	padding-block: 1.75rem var(--part);
-}
-
-[data-session="in"] .directory {
-	margin-top: 2.5rem;
 }
 
 .side {
@@ -2082,6 +2065,10 @@ form > .turns {
 		background: var(--fill);
 	}
 
+	.dark:hover {
+		--back: #3a3a3a;
+	}
+
 	.red:hover {
 		--back: var(--bad-more);
 	}
@@ -2114,6 +2101,10 @@ form > .turns {
 
 .main:active {
 	--back: var(--deep);
+}
+
+.dark:active {
+	--back: #000;
 }
 
 .red:active {
@@ -2156,8 +2147,30 @@ form > .turns {
 }
 
 @media (width < 63.75em) {
-	.panels {
-		gap: 2rem 1.25rem;
+	.hero {
+		min-height: 30rem;
+	}
+
+	.hero .actions {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+
+	.hero h1 {
+		font-size: 4.25rem;
+	}
+
+	.hero p {
+		max-width: 21rem;
+		font-size: 1.25rem;
+	}
+
+	.hamster {
+		width: min(100% - var(--gutter) - 21.5rem, 32rem);
+	}
+
+	.lost {
+		width: min(100% - 2 * var(--gutter) - 20rem, 30rem);
 	}
 
 	.directory {
@@ -2184,13 +2197,36 @@ form > .turns {
 }
 
 @media (width < 47.5em) {
-	.panels {
-		grid-template-columns: minmax(0, 1fr);
-		gap: 2.25rem;
+	.hero {
+		flex-direction: column;
+		gap: 1.75rem;
+		min-height: 0;
+		padding-top: 2.25rem;
 	}
 
-	.panels .address {
-		font-size: min(1.25rem, (100vw - 2 * var(--gutter)) / 17);
+	.hero .actions {
+		align-items: stretch;
+	}
+
+	.hero h1 {
+		font-size: clamp(2.75rem, 17vw, 4.75rem);
+	}
+
+	.hero p {
+		max-width: 24rem;
+		margin: 1rem 0 1.375rem;
+	}
+
+	.hamster {
+		position: static;
+		width: calc(100% - var(--gutter));
+		max-width: 31rem;
+		margin: auto 0 0 auto;
+	}
+
+	.lost {
+		width: calc(100% - 2 * var(--gutter));
+		margin-right: var(--gutter);
 	}
 
 	.points {
@@ -2271,21 +2307,13 @@ form > .turns {
 		display: none;
 	}
 
+	.mark {
+		width: 2.5rem;
+		height: 2.5rem;
+	}
+
 	.wordmark {
-		height: 2rem;
-	}
-
-	.pitch {
-		display: block;
-	}
-
-	.pitch p {
-		margin-bottom: 1.25rem;
-		font-size: 1.125rem;
-	}
-
-	.hero + .column {
-		margin-top: 3rem;
+		height: 1.5rem;
 	}
 
 	.box {
@@ -2295,12 +2323,8 @@ form > .turns {
 
 	.directory {
 		display: block;
-		margin-top: 3rem;
+		margin-top: 1.25rem;
 		padding-top: 0;
-	}
-
-	[data-session="in"] .directory {
-		margin-top: 2rem;
 	}
 
 	.side {
@@ -2427,16 +2451,6 @@ form > .turns {
 	}
 }
 
-@media (width < 37.5em) {
-	.broad {
-		display: none;
-	}
-
-	.tall {
-		display: block;
-	}
-}
-
 @media (width < 30em) {
 	header nav {
 		gap: 0.25rem;
@@ -2453,8 +2467,17 @@ form > .turns {
 }
 
 @media (width < 21.25em) {
+	.brand {
+		gap: 0.5rem;
+	}
+
+	.mark {
+		width: 2.25rem;
+		height: 2.25rem;
+	}
+
 	.wordmark {
-		height: 1.625rem;
+		height: 1.25rem;
 	}
 
 	footer {

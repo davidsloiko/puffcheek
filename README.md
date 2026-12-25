@@ -83,7 +83,7 @@ There are no packages to look through, only these files:
 | [public/vault.js](public/vault.js) | 102 | Makes keys, and encrypts API keys with them. Your browser and the server run this same file |
 | [account.ts](account.ts) | 381 | Stores and removes what's in an account |
 | [proxy.ts](proxy.ts) | 295 | Adds the real key to a call and passes it on |
-| [worker.ts](worker.ts) | 199 | Decides what each address does |
+| [worker.ts](worker.ts) | 198 | Decides what each address does |
 | [billing.ts](billing.ts) | 390 | Credits, through Stripe. Off unless you set STRIPE_KEY |
 | [public/fee.js](public/fee.js) | 5 | What a top-up costs, the same in your browser and on the server |
 | [public/passkey.js](public/passkey.js) | 93 | Turns a passkey into the secret that logs you in |
@@ -94,15 +94,15 @@ There are no packages to look through, only these files:
 | [apis.ts](apis.ts) | 2857 | The list of APIs |
 | [guide.ts](guide.ts) | 102 | What agents read |
 | [agents.ts](agents.ts) | 71 | What a key can ask about itself, and links that hand it over |
-| [pages.ts](pages.ts) | 341 | The website |
-| [ui.ts](ui.ts) | 249 | The parts its pages share |
+| [pages.ts](pages.ts) | 339 | The website |
+| [ui.ts](ui.ts) | 244 | The parts its pages share |
 | [icons.ts](icons.ts) | 131 | The icons |
 | [checks.ts](checks.ts) | 46 | Asks GitHub whether the site still matches this code |
-| [art.ts](art.ts) | 196 | The hamster and its letters |
+| [art.ts](art.ts) | 44 | The hamster and the name |
 | [public/app.js](public/app.js) | 82 | Starts the website in your browser |
 | [public/session.js](public/session.js) | 200 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
-| [public/list.js](public/list.js) | 352 | The list of APIs: search, categories and opening them |
+| [public/list.js](public/list.js) | 340 | The list of APIs: search, categories and opening them |
 | [public/calls.js](public/calls.js) | 195 | Edits an example call, sends it and shows the answer |
 | [public/keys.js](public/keys.js) | 353 | Adds and removes your API keys |
 | [public/marks.js](public/marks.js) | 122 | Notes and favorites |

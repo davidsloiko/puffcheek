@@ -269,18 +269,6 @@ list.onclick = (event) => {
 at("setup").onclick = () => copySetup(at("setup"));
 at("setup-key").onclick = () =>
 	key ? busy(at("setup"), newToken) : enter(undefined, newToken);
-document.querySelector(".hero [href='#apis']").onclick = (event) => {
-	event.preventDefault();
-	scrollTo({
-		top: topOfList(),
-		behavior: calm.matches ? "instant" : "smooth",
-	});
-};
-for (const tile of all(".wall a"))
-	tile.onclick = (event) => {
-		event.preventDefault();
-		reveal(at(tile.hash.slice(1)), true);
-	};
 addEventListener("keydown", (event) => {
 	const { target } = event;
 	if (event.metaKey || event.ctrlKey || event.altKey) return;

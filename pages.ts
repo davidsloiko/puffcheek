@@ -2,14 +2,13 @@ import {
 	type Api,
 	apis,
 	categories,
-	exampleOf,
 	type Holder,
 	holders,
 	lentCalls,
 	risks,
 } from "./apis.ts";
-import { headline, lost } from "./art.ts";
-import { glyph } from "./icons.ts";
+import { holder, lost } from "./art.ts";
+import { emblem, glyph } from "./icons.ts";
 import { freePerDay } from "./shares.ts";
 import { compared, email, name, repository } from "./site.ts";
 import {
@@ -30,9 +29,6 @@ import {
 	toggle,
 } from "./ui.ts";
 
-const find = (ids: string[]) =>
-	ids.flatMap((id) => apis.find((api) => api.id === id) ?? []);
-
 const open = apis.filter(({ key }) => key !== "required").length;
 
 const first = [
@@ -50,23 +46,18 @@ const first = [
 	"weather",
 ];
 
-const hero = `<section class="hero">
-<h1><span class="unseen">${apis.length} APIs. One key.</span>${headline(apis.length)}</h1>
-<div class="column pitch"><p>${open} work right away. For the rest, add your own API keys. They stay encrypted.</p>
-<div class="actions">${button("main", "See the APIs", { address: "#apis", picture: glyph("all") })}${setupButton}</div></div>
-</section>`;
+const banner = (title: string, about: string, next: string, picture: string) =>
+	`<section class="hero"><div class="column"><h1>${title}</h1><p>${about}</p><div class="actions">${next}</div></div>${picture}</section>`;
 
-const sample = find(["stripe"]).map(exampleOf).join("");
-
-const point = (title: string, about: string) =>
-	`<div><h2>${title}</h2><p>${about}</p></div>`;
-
-const intro = `<div class="column panels out">
-<p class="address"><b><!--front-->/</b><wbr>${sample}</p>
-${point("Just follow their docs", "Copy a call from any API's docs, then put our address in front of it.")}
-${point("Your keys stay put", "Your agent carries our key. Yours stay encrypted with us.")}
-${point("Spare credits can earn", "Let others use a key at your price, or use theirs without a plan.")}
-</div>`;
+const hero = banner(
+	`${apis.length} APIs.<br>One key.`,
+	`${open} work right away. For the rest, add your own API keys. They stay encrypted.`,
+	button("dark", "Open source", {
+		address: repository,
+		picture: emblem("github"),
+	}) + setupButton,
+	holder,
+);
 
 const all = button("outline", "See all APIs", {
 	picture: glyph("all"),
@@ -179,7 +170,6 @@ export const homePage = () =>
 		about: `One key for ${apis.length} APIs. ${open} work right away. Your own API keys stay encrypted. Open source.`,
 		here: "/",
 		body: `${hero}
-${intro}
 ${directory()}
 ${giving}
 ${panel}`,
@@ -337,5 +327,13 @@ export const missingPage = () =>
 	layout({
 		title: `Not found - ${name}`,
 		about: "This page doesn't exist.",
-		body: `<div class="door">${lost()}${empty("Page not found", "The address may have a typo.", button("main", "See all APIs", { address: "/#apis", picture: glyph("all") }), "h1")}</div>`,
+		body: banner(
+			"Page not<br>found",
+			"The address may have a typo.",
+			button("dark", "See all APIs", {
+				address: "/#apis",
+				picture: glyph("all"),
+			}),
+			lost,
+		),
 	});
