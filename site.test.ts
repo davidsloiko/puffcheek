@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { apis, holderOf, holders, queryOf } from "./apis.ts";
+import { apis, holderOf, holders, lentCalls, queryOf } from "./apis.ts";
 import type { Environment, Statement } from "./environment.ts";
 import { formsOf, hiding } from "./proxy.ts";
 import {
@@ -9,6 +9,7 @@ import {
 	makeVault,
 	openText,
 	openVault,
+	pack,
 	readKey,
 	sealKey,
 	sealText,
@@ -108,6 +109,8 @@ const start = async () => {
 			manage("PUT", `keys/${service}`, {
 				sealed: await sealKey(vault, service, value),
 			}),
+		lend: async (service: string, cap?: number, price = cap ? 1_000_000 : 0) =>
+			manage("PUT", `shares/${service}`, { vault: pack(vault), cap, price }),
 		addLogin: async (kind: string) => {
 			const next = await readKey(makeKey(kind));
 			const { vault: stored } = await (await manage("GET", "account")).json();
@@ -767,8 +770,15 @@ const sharing = async (cents = 1000, cap?: number) => {
 	reply = () => new Response("ok");
 	const lender = await start();
 	const borrower = await start();
-	const share = (key = real, service = "fred", limit?: number) =>
-		lender.manage("PUT", `shares/${service}`, { key, cap: limit });
+	const share = async (
+		key = real,
+		service = "fred",
+		limit?: number,
+		price?: number,
+	) => {
+		await lender.add(service, key);
+		return lender.lend(service, limit, price);
+	};
 	const { account } = sqlite
 		.query("SELECT account FROM logins ORDER BY rowid DESC")
 		.get() as { account: string };
@@ -783,8 +793,12 @@ const sharing = async (cents = 1000, cap?: number) => {
 		share,
 		token,
 		id,
-		give: () => borrower.manage("PUT", "shares/eia", { key: "my-eia-key-1" }),
-		allow: (on = true) => borrower.manage("PUT", "borrows", { on }),
+		give: async () => {
+			await borrower.add("eia", "my-eia-key-1");
+			return borrower.lend("eia");
+		},
+		allow: (service = "fred", most = service === "fred" ? 0 : 1_000_000) =>
+			borrower.manage("PUT", `borrows/${service}`, { most }),
 		call: (more = {}) => ask(series, { ...bearer(token), ...more }),
 		search: (more = {}, path = "api.exa.ai/search") =>
 			ask(`${via}/${path}`, {
@@ -815,8 +829,8 @@ test("a paid call on a shared key costs what the API says it cost", async () => 
 	expect(await sent.at(-1)?.text()).toBe("{}");
 	const off = await search();
 	expect(off.status).toBe(401);
-	expect(await off.text()).toInclude("pay what each call costs");
-	await allow();
+	expect(await off.text()).toInclude("pay for each call with credits");
+	await allow("exa");
 	sent = [];
 	reply = costs(0.007, { note: `your key is ${real}` });
 	const answer = await search();
@@ -834,7 +848,7 @@ test("a paid call on a shared key costs what the API says it cost", async () => 
 	expect(shared).toMatchObject({ service: "exa", cap: 2000, used: 3.71 });
 	const theirs = await borrower.read();
 	expect(theirs.credits.entries).toMatchObject([
-		{ what: "Exa, shared key", cents: -3.71 },
+		{ what: "Exa calls", cents: -3.71 },
 		{ what: "Top-up", cents: 1000 },
 	]);
 	expect(theirs.tokens[0].spent).toBe(3.71);
@@ -849,7 +863,7 @@ test("nobody pays for a paid call that fails or doesn't say its cost", async () 
 	const { lender, share, allow, search, cents } = await sharing();
 	reply = () => new Response("{}", { status: 400 });
 	await share(real, "exa", 2000);
-	await allow();
+	await allow("exa");
 	for (const status of [400, 404, 500]) {
 		reply = () => new Response("{}", { status });
 		expect((await search()).status).toBe(status);
@@ -871,7 +885,7 @@ test("a key that ran out of money is skipped until later", async () => {
 	const { lender, share, allow, search, cents } = await sharing();
 	reply = () => new Response("{}", { status: 400 });
 	await share(real, "exa", 2000);
-	await allow();
+	await allow("exa");
 	reply = () => new Response("no credits", { status: 402 });
 	expect((await search()).status).toBe(401);
 	expect((await lender.read()).shares[0].refused).toBeNumber();
@@ -883,6 +897,7 @@ test("a key that ran out of money is skipped until later", async () => {
 		"https://api.dataforseo.com/v3/appendix/user_data",
 	);
 	reply = () => Response.json({ status_code: 40210, cost: 0 });
+	await allow("dataforseo");
 	const serp = "api.dataforseo.com/v3/serp/google/organic/live/advanced";
 	expect((await search({}, serp)).status).toBe(401);
 	expect(await cents()).toEqual([0, 1000]);
@@ -904,7 +919,7 @@ test("spending stops at every limit, also when calls come at once", async () => 
 	expect((await share(real, "exa")).status).toBe(400);
 	expect((await share(real, "exa", 50)).status).toBe(400);
 	await share(real, "exa", 200);
-	await allow();
+	await allow("exa");
 	let open = () => {};
 	const opened = new Promise<void>((resolve) => {
 		open = resolve;
@@ -933,9 +948,7 @@ test("spending stops at every limit, also when calls come at once", async () => 
 	expect((await search()).status).toBe(200);
 	expect((await search()).status).toBe(401);
 	expect((await lender.read()).shares[0].used).toBe(180);
-	expect((await lender.manage("PUT", "shares/exa", { cap: 500 })).status).toBe(
-		204,
-	);
+	expect((await lender.lend("exa", 500)).status).toBe(204);
 	expect((await search()).status).toBe(200);
 	sqlite.exec("DELETE FROM ledger WHERE id = 't'");
 	const broke = await search();
@@ -947,7 +960,7 @@ test("one call can't cost more than what was set aside for it", async () => {
 	const { lender, share, allow, search, cents } = await sharing(60);
 	reply = () => new Response("{}", { status: 400 });
 	await share(real, "exa", 100);
-	await allow();
+	await allow("exa");
 	reply = costs(3.2);
 	expect((await search()).status).toBe(200);
 	expect(await cents()).toEqual([50, 10]);
@@ -957,11 +970,206 @@ test("one call can't cost more than what was set aside for it", async () => {
 	expect(deep.status).toBe(400);
 });
 
+test("the cheapest key goes first, and never above what the caller agreed to", async () => {
+	const { lender, borrower, share, allow, search, cents } = await sharing();
+	const other = await start();
+	reply = () => new Response("{}", { status: 400 });
+	const serper = "google.serper.dev/search";
+	for (const price of [undefined, 0, 50, 500_001, 1.5])
+		expect((await share(real, "serper", 2000, price)).status).toBe(400);
+	expect((await share(real, "serper", 2000, 9000)).status).toBe(204);
+	await other.add("serper", "the-cheaper-key-1");
+	expect((await other.lend("serper", 2000, 4000)).status).toBe(204);
+	expect((await borrower.read()).offered).toEqual([
+		{ service: "serper", price: 4000 },
+	]);
+	expect((await allow("serper")).status).toBe(400);
+	await allow("serper", 5000);
+	reply = () => Response.json({ organic: [], credits: 2 });
+	sent = [];
+	expect((await search({}, serper)).status).toBe(200);
+	expect(sent.at(-1)?.headers.get("x-api-key")).toBe("the-cheaper-key-1");
+	expect(await cents()).toEqual([0, 999.2]);
+	expect((await other.read()).credits.cents).toBe(0.8);
+	await other.manage("DELETE", "shares/serper");
+	expect((await search({}, serper)).status).toBe(401);
+	await allow("serper", 9000);
+	expect((await search({}, serper)).status).toBe(200);
+	expect(await cents()).toEqual([1.8, 997.4]);
+	expect((await lender.read()).shares[0]).toMatchObject({ price: 9000 });
+});
+
+test("usage is read from the answer or its headers, and otherwise counts as one", async () => {
+	const { share, allow, search, call, cents, token } = await sharing();
+	reply = () => new Response("{}");
+	await share(real, "companyenrich", 2000, 10_000);
+	await share("another-key-12", "serpapi", 2000, 10_000);
+	await allow("companyenrich", 10_000);
+	await allow("serpapi", 10_000);
+	const get = (path: string) => ask(`${via}/${path}`, bearer(token));
+	const company = "api.companyenrich.com/v2/companies/enrich?domain=a.com";
+	reply = () => new Response("{}", { headers: { "X-Credit-Cost": "3" } });
+	expect((await get(company)).status).toBe(200);
+	expect(await cents()).toEqual([3, 997]);
+	reply = () => new Response("{}");
+	expect((await get("serpapi.com/search?engine=google&q=a")).status).toBe(200);
+	expect(await cents()).toEqual([4, 996]);
+	reply = ({ url }) =>
+		new Response("{}", { status: url.endsWith("/v2/me") ? 200 : 404 });
+	expect((await get(company)).status).toBe(404);
+	expect(await cents()).toEqual([4, 996]);
+	expect((await get("serpapi.com/account")).status).toBe(403);
+	expect((await search({}, "google.serper.dev/search")).status).toBe(401);
+	expect((await call()).status).toBe(401);
+});
+
+test("an owner can ask less than the API's own dollar price, never more", async () => {
+	const { lender, share, allow, search, cents } = await sharing();
+	reply = () => new Response("{}", { status: 400 });
+	expect((await share(real, "exa", 2000, 1_000_001)).status).toBe(400);
+	expect((await share(real, "exa", 2000, 600_000)).status).toBe(204);
+	expect((await allow("exa", 1_000_001)).status).toBe(400);
+	await allow("exa", 500_000);
+	reply = costs(0.1);
+	expect((await search()).status).toBe(401);
+	await allow("exa", 600_000);
+	const answer = await search();
+	expect(answer.headers.get("puffcheek-cost")).toBe("0.06");
+	expect(await cents()).toEqual([6, 994]);
+	expect((await lender.read()).shares[0]).toMatchObject({ price: 600_000 });
+});
+
+test("people can ask for a key before anyone lends one", async () => {
+	const { lender, borrower, share, allow, search } = await sharing();
+	const serper = "google.serper.dev/search";
+	expect((await allow("serper", 7000)).status).toBe(204);
+	const early = await search({}, serper);
+	expect(early.status).toBe(401);
+	expect(await early.text()).toInclude("no Serper key you can use right now");
+	expect((await lender.read()).wanted).toEqual([
+		{ service: "serper", most: 7000 },
+	]);
+	expect((await borrower.read()).wanted).toEqual([]);
+	const broke = await start();
+	await broke.manage("PUT", "borrows/serper", { most: 90_000 });
+	expect((await lender.read()).wanted).toEqual([
+		{ service: "serper", most: 7000 },
+	]);
+	reply = () => new Response("{}", { status: 400 });
+	await share(real, "serper", 2000, 7000);
+	reply = () => Response.json({ credits: 1 });
+	expect((await search({}, serper)).status).toBe(200);
+});
+
+test("a key whose plan can't make a call, or that's busy, makes way for the next", async () => {
+	const { lender, share, allow, search, cents } = await sharing();
+	const other = await start();
+	reply = () => new Response("{}", { status: 400 });
+	await share("the-weak-key-1", "exa", 2000, 100_000);
+	await other.add("exa", "the-strong-key");
+	await other.lend("exa", 2000, 500_000);
+	await allow("exa");
+	const weak = (status: number) => (request: Request) =>
+		request.headers.get("x-api-key") === "the-weak-key-1" && request.body
+			? request
+					.clone()
+					.text()
+					.then((body) =>
+						body === "{}"
+							? new Response("{}", { status: 400 })
+							: new Response("upgrade your plan", { status }),
+					)
+			: costs(0.1)();
+	reply = weak(403) as typeof reply;
+	expect((await search()).status).toBe(200);
+	expect(await cents()).toEqual([0, 995]);
+	expect((await lender.read()).shares[0].refused).toBeNull();
+	reply = weak(429) as typeof reply;
+	expect((await search()).status).toBe(200);
+	sent = [];
+	expect((await search()).status).toBe(200);
+	expect(sent).toHaveLength(1);
+	expect((await lender.read()).shares[0].refused).toBeNull();
+	sqlite.exec("UPDATE shares SET rests = rests - 62000");
+	reply = costs(0.1);
+	await search();
+	expect(await cents()).toEqual([1, 984]);
+});
+
+test("someone else's key only makes the calls that are listed", async () => {
+	const { share, allow, search } = await sharing();
+	reply = () => new Response("{}");
+	await share("me@example.com:secret-1", "dataforseo", 500);
+	await share(real, "serper", 2000, 1000);
+	reply = () => Response.json({ cost: 0.001, credits: 1 });
+	await allow("dataforseo");
+	await allow("serper", 1000);
+	const tries = {
+		"api.dataforseo.com/v3/serp/google/organic/live/advanced": 200,
+		"api.dataforseo.com/v3/backlinks/summary/live": 200,
+		"api.dataforseo.com/v3/serp/google/organic/task_post": 403,
+		"api.dataforseo.com/v3/appendix/user_data": 403,
+		"google.serper.dev/images": 200,
+		"google.serper.dev/%2e%2e/account": 404,
+		"google.serper.dev/a%2faccount": 403,
+	};
+	for (const [path, status] of Object.entries(tries))
+		expect([path, (await search({}, path)).status]).toEqual([path, status]);
+	for (const api of apis)
+		if (api.lend) {
+			const [example] = api.call.split("?");
+			const calls = lentCalls(api).map((call) => call.split(" ")[1] ?? "");
+			expect(calls.every((call) => /^[\w.*/-]+$/.test(call))).toBeTrue();
+			const near = (call: string) =>
+				example?.startsWith(call.split("*")[0] ?? "");
+			expect(calls.some(near)).toBeTrue();
+		}
+});
+
+test("checking a key never makes a call that costs its owner money", async () => {
+	const { share } = await sharing();
+	for (const { lend, body, id } of apis)
+		if (lend) expect([id, Boolean(lend.check ?? body)]).toEqual([id, true]);
+	reply = () => Response.json({ is_logged_in: false });
+	expect((await share(real, "apollo", 2000, 1000)).status).toBe(400);
+	reply = () => Response.json({ is_logged_in: true });
+	expect((await share(real, "apollo", 2000, 1000)).status).toBe(204);
+	expect(sent.at(-1)?.url).toBe("https://api.apollo.io/api/v1/auth/health");
+	expect(sent.every(({ url }) => !url.includes("enrich"))).toBeTrue();
+});
+
+test("top-ups stop by themselves when too many payments are disputed", async () => {
+	const { manage } = await start();
+	paidUp();
+	const topUp = async () =>
+		(await manage("POST", "topups", { cents: 500 })).status;
+	const { account } = sqlite.query("SELECT account FROM logins").get() as {
+		account: string;
+	};
+	const write = (what: string, count: number, at = Date.now()) => {
+		for (let index = 0; index < count; index++)
+			sqlite.exec(
+				`INSERT INTO ledger (id, account, micros, what, at) VALUES ('${what}${index}${at}', '${account}', 1, '${what}', ${at})`,
+			);
+	};
+	reply = () =>
+		Response.json({ id: crypto.randomUUID(), url: "https://stripe.com" });
+	write("Top-up", 9);
+	write("Dispute", 1);
+	expect(await topUp()).toBe(503);
+	write("Dispute undone", 1);
+	expect(await topUp()).toBe(200);
+	sqlite.exec("DELETE FROM ledger WHERE what = 'Dispute undone'");
+	expect(await topUp()).toBe(503);
+	sqlite.exec("UPDATE ledger SET at = 1");
+	expect(await topUp()).toBe(200);
+});
+
 test("the owner's limit can't be reset by leaving, and a stuck hold comes back", async () => {
 	const { lender, borrower, share, allow, search } = await sharing();
 	reply = () => new Response("{}", { status: 400 });
 	await share(real, "exa", 100);
-	await allow();
+	await allow("exa");
 	reply = costs(0.4);
 	expect((await search()).status).toBe(200);
 	await borrower.manage("DELETE", "account");
@@ -985,8 +1193,10 @@ test("a shared paid key only makes calls that say what they cost", async () => {
 	const { share, allow, search, borrower } = await sharing();
 	reply = () => new Response("{}", { status: 400 });
 	await share(real, "exa", 2000);
+	reply = () => new Response("{}");
 	await share("me@example.com:secret-1", "dataforseo", 500);
-	await allow();
+	await allow("exa");
+	await allow("dataforseo");
 	sent = [];
 	reply = costs(0.007, { cost: 0 });
 	const refused = [
@@ -1012,11 +1222,11 @@ test("free APIs are shared among people who share, without credits", async () =>
 	expect((await share()).status).toBe(204);
 	const off = await call();
 	expect(off.status).toBe(401);
-	expect(await off.text()).toInclude("turn on shared keys");
+	expect(await off.text()).toInclude("Or use someone else's there");
 	await allow();
 	const alone = await call();
 	expect(alone.status).toBe(401);
-	expect(await alone.text()).toInclude("share any API key");
+	expect(await alone.text()).toInclude("let others use one of yours first");
 	await give();
 	sent = [];
 	reply = () => new Response(`your key is ${real}`);
@@ -1051,9 +1261,16 @@ test("your own key comes first, and never your own shared key", async () => {
 	await borrower.add("fred", "my-own-key-1234");
 	expect((await call()).status).toBe(200);
 	expect(sent.at(-1)?.url).toInclude("my-own-key-1234");
-	await lender.manage("PUT", "borrows", { on: true });
-	const { token } = await lender.hire();
-	expect((await ask(series, bearer(token))).status).toBe(401);
+	expect((await borrower.read()).borrows).toEqual([]);
+	await borrower.manage("DELETE", "keys/fred");
+	expect((await call()).status).toBe(401);
+	await allow();
+	expect((await call()).status).toBe(200);
+	expect(sent.at(-1)?.url).toInclude(encodeURIComponent(real));
+	expect((await borrower.read()).offered).toEqual([
+		{ service: "fred", price: 0 },
+	]);
+	expect((await lender.read()).offered).toEqual([{ service: "eia", price: 0 }]);
 });
 
 test("a shared key that stops working is skipped, and a busy one is kept", async () => {
@@ -1085,7 +1302,10 @@ test("a shared key that stops working is skipped, and a busy one is kept", async
 test("one key is shared once, however many accounts there are", async () => {
 	const { lender, share } = await sharing();
 	const other = await start();
-	const again = (key = real) => other.manage("PUT", "shares/fred", { key });
+	const again = async (key = real) => {
+		await other.add("fred", key);
+		return other.lend("fred");
+	};
 	expect((await share()).status).toBe(204);
 	expect((await share()).status).toBe(204);
 	const taken = await again();
@@ -1094,6 +1314,60 @@ test("one key is shared once, however many accounts there are", async () => {
 	expect((await again("another-key-1")).status).toBe(204);
 	await lender.manage("DELETE", "shares/fred");
 	expect((await again()).status).toBe(204);
+});
+
+test("others only ever use the key you have now", async () => {
+	const { lender, share, give, allow, call } = await sharing();
+	await share();
+	await give();
+	await allow();
+	expect((await call()).status).toBe(200);
+	await lender.add("fred", "my-newer-key-1");
+	expect((await lender.read()).shares).toEqual([]);
+	expect((await call()).status).toBe(401);
+	expect((await lender.lend("fred")).status).toBe(204);
+	expect((await call()).status).toBe(200);
+	expect(sent.at(-1)?.url).toInclude("my-newer-key-1");
+	await lender.manage("DELETE", "keys/fred");
+	expect(
+		sqlite.query("SELECT * FROM shares WHERE service = 'fred'").all(),
+	).toEqual([]);
+	const gone = await call();
+	expect(gone.status).toBe(401);
+	expect(await gone.text()).toInclude("There's no FRED key you can use");
+	expect((await lender.lend("fred")).status).toBe(400);
+});
+
+test("someone else's key is only used for the APIs you chose", async () => {
+	const { borrower, share, give, allow, call, search, cents } = await sharing();
+	reply = () => new Response("{}", { status: 400 });
+	await share(real, "exa", 2000);
+	reply = () => new Response("ok");
+	await share();
+	await give();
+	await allow();
+	expect((await call()).status).toBe(200);
+	reply = costs(0.007);
+	expect((await search()).status).toBe(401);
+	expect(await cents()).toEqual([0, 1000]);
+	expect((await allow("github")).status).toBe(400);
+	await borrower.manage("DELETE", "borrows/fred");
+	expect((await call()).status).toBe(401);
+});
+
+test("only you can let others use your key", async () => {
+	const { lender, borrower } = await sharing();
+	await lender.add("fred");
+	const { id, token } = await lender.hire();
+	const { id: derived } = await readKey(token);
+	const vault = pack(makeVault());
+	for (const as of [id, derived, borrower.login])
+		expect(
+			(await lender.manage("PUT", "shares/fred", { vault }, as)).status,
+		).toBeGreaterThan(399);
+	const wrong = await lender.manage("PUT", "shares/fred", { vault });
+	expect(wrong.status).toBe(400);
+	expect((await lender.read()).shares).toEqual([]);
 });
 
 test("a key that was refused gets another try an hour later", async () => {

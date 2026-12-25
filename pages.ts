@@ -3,8 +3,11 @@ import {
 	apis,
 	categories,
 	exampleOf,
+	type Holder,
 	holders,
+	lentCalls,
 	queryOf,
+	risks,
 } from "./apis.ts";
 import { glyph } from "./icons.ts";
 import { freePerDay } from "./shares.ts";
@@ -23,6 +26,7 @@ import {
 	panel,
 	row,
 	saving,
+	segments,
 } from "./ui.ts";
 
 const find = (ids: string[]) =>
@@ -30,21 +34,27 @@ const find = (ids: string[]) =>
 
 const famous = find([
 	"github",
+	"stripe",
+	"openai",
+	"anthropic",
+	"slack",
+	"notion",
+	"cloudflare",
 	"youtube",
-	"firefox-addons",
-	"hugging-face",
 	"gemini",
+	"hugging-face",
+	"firefox-addons",
 	"microsoft-partners",
 	"vs-code",
 	"wordpress-org",
-	"atlassian",
-	"internet-archive",
+	"brave-search",
+	"hubspot",
+	"airtable",
 	"openstreetmap",
-	"google-dns",
 	"y-combinator",
 	"ticketmaster",
-	"salesforce-appexchange",
 	"porkbun",
+	"mistral",
 ]);
 
 const others = find([
@@ -86,6 +96,8 @@ const shuffled = <T>(list: T[]) =>
 		.sort(([one], [two]) => one - two)
 		.map(([, one]) => one);
 
+const open = apis.filter(({ key }) => key !== "required").length;
+
 const wall = () =>
 	shuffled([...shuffled(famous).slice(0, 9), ...shuffled(others).slice(0, 9)])
 		.map(
@@ -95,23 +107,25 @@ const wall = () =>
 		.join("");
 
 const first = [
-	"fred",
-	"companies-house",
-	"openfda",
 	"github",
+	"stripe",
+	"openai",
+	"fred",
+	"exa",
+	"companies-house",
 	"sec",
+	"openfda",
 	"openstreetmap",
-	"clinicaltrials",
+	"notion",
 	"wikidata",
 	"weather",
-	"internet-archive",
 ];
 
 const hero = () => `<section class="hero">
 <div class="wall">${wall()}</div>
 <h1>${apis.length} APIs.<br>One key.</h1>
-<p>Most work right away. For the rest, add your own API keys. They stay encrypted.</p>
-<div class="actions">${button("main out", "Get a key", { address: "/new", more: ' data-enter="new"' })}${button("main in", "See the APIs", { address: "#apis" })}${button("outline", "For AI agents", { address: "/llms.txt" })}</div>
+<p>${open} work right away. For the rest, add your own API keys. They stay encrypted.</p>
+<div class="actions">${button("main out", "Get a key", { address: "/new", picture: glyph("key"), more: ' data-enter="new"' })}${button("main in", "See the APIs", { address: "#apis", picture: glyph("all") })}${button("outline", "For AI agents", { address: "/llms.txt", picture: glyph("AI") })}</div>
 </section>`;
 
 const via = viaOf(site).replace("https://", "");
@@ -185,22 +199,74 @@ ${sorted.map((api, index) => row(api, index < 12)).join("\n")}
 <template id="empty-search">${empty("", "Try another word, or ask us to add it.", button("outline", "Suggest an API", { address: `${repository}/issues/new?title=Add+an+API:+` }))}</template>`;
 };
 
-const giving = dialog(
+const about = (holder: Holder) => {
+	const { id, name, users, getKey, pair, required, risk, priced } = holder;
+	const data = {
+		id,
+		name,
+		icon: users[0]?.id,
+		get: getKey,
+		pair: pair?.join("|"),
+		covers: users.length > 1 ? String(users.length) : "",
+		required: required ? "yes" : "",
+		priced,
+		calls: users.flatMap(lentCalls).join(", "),
+		risk: risk && risks[risk](name),
+	};
+	return `<i${Object.entries(data)
+		.filter(([, value]) => value)
+		.map(([name, value]) => ` data-${name}="${escaped(value ?? "")}"`)
+		.join("")}></i>`;
+};
+
+const amount = (label: string, name: string, value = "") =>
+	labelled(
+		label,
+		`type="text" name="${name}" inputmode="decimal" value="${value}"`,
+		{ before: "<span>$</span>" },
+	);
+
+const giving = `${dialog(
 	"giving",
-	'<div class="about"><img class="icon" alt="" width="192" height="192"><div><h2 id="giving-title"></h2><p></p></div></div>',
-	`${labelled("API key", 'type="password" name="one" placeholder="Paste it here"')}${labelled("Secret", 'type="password" name="two" placeholder="Paste it here"', { more: " hidden" })}<p class="hint">No key yet? <a class="link" target="_blank" rel="noreferrer" id="getting"></a></p>`,
+	'<div class="about"><img class="icon" alt="" width="192" height="192"><h2 id="giving-title"></h2></div>',
+	`<p class="risk"></p>
+${segments(
+	"whose",
+	"Whose key",
+	[
+		["mine", "My own"],
+		["theirs", "Someone else's"],
+	],
+	" hidden",
+)}
+<div class="mine">
+${labelled("API key", 'type="password" name="one" placeholder="Paste it here"')}
+${labelled("Secret", 'type="password" name="two" placeholder="Paste it here"', { more: " hidden" })}
+<p class="hint get">No key yet? <a class="link" target="_blank" rel="noreferrer"></a></p>
+<div class="lending shared">
+<div class="turns"><label for="lend">Let others use it</label>${info("lend", "letting others use your key", "Other people's calls go through your key and use up your plan. They never see the key. You earn credits for what they use, up to $0.50 a call, and calls stop at your limit. The cheapest key is used first. Not sure what to ask? Divide what you pay by the credits you get. Our server can open this key by itself, so it also works while you're away.")}<span class="switch"><input type="checkbox" role="switch" id="lend" name="lend"></span></div>
+<div class="lent" hidden>
+<div class="pair">${amount("Price", "price")}${amount("Monthly limit", "cap", "10")}</div>
+<p class="hint going"></p>
+<label class="labelled agree"><span class="tick shape"><input type="checkbox" name="agree">${glyph("check")}</span><span></span><span class="wrong unseen" role="alert"></span></label>
+</div>
+</div>
+</div>
+<div class="theirs">
+<div class="turns"><b>How it works</b>${info("borrow", "using someone else's key", "")}</div>
+<p class="hint deal"></p>
+${amount("Most you pay", "most")}
+<p class="hint">You have <b class="funds"></b> in credits. <a class="link" href="/account?add">Add credits</a></p>
+</div>`,
 	"Save",
-	{
-		extra: button("outline bad wide", "Remove", {
-			more: ' id="ungive" hidden',
-		}),
-	},
-);
+	{ extra: button("outline wide", "Remove", { more: ' id="ungive" hidden' }) },
+)}
+<template id="holders">${holders.map(about).join("")}</template>`;
 
 export const homePage = () =>
 	layout({
 		title: `${name}: ${apis.length} APIs, one key`,
-		about: `One key for ${apis.length} APIs. Most work right away, and your own API keys stay encrypted. Open source.`,
+		about: `One key for ${apis.length} APIs. ${open} work right away. Your own API keys stay encrypted. Open source.`,
 		here: "/",
 		body: `${hero()}
 ${intro}
@@ -212,8 +278,12 @@ ${panel}`,
 const buying = dialog(
 	"buying",
 	"Add credits",
-	`<div class="amounts" role="group" aria-label="Amount">${[5, 10, 25, 50].map((dollars) => button("outline small", `$${dollars}`, { more: ` data-dollars="${dollars}" aria-pressed="false"` })).join("")}</div>
-${labelled("Or another amount", 'type="text" name="amount" inputmode="decimal" value="5"', { before: "<span>$</span>" })}
+	`${segments(
+		"amount",
+		"Amount",
+		[5, 10, 25, 50].map((dollars) => [String(dollars), `$${dollars}`]),
+	)}
+${amount("Or another amount", "other", "5")}
 <dl class="sum"><div><dt>Credits</dt><dd></dd></div><div><dt>Fee, 10% + $0.30</dt><dd></dd></div><div><dt>Total before VAT</dt><dd></dd></div></dl>`,
 	"Continue to Stripe",
 );
@@ -227,42 +297,6 @@ ${saving}`,
 	{ look: "outline" },
 );
 
-const sharable = (title: string, isPaid: boolean) =>
-	`<optgroup label="${title}">${holders
-		.filter(({ canShare, paid }) => canShare && Boolean(paid) === isPaid)
-		.map(
-			({ id, name, pair, paid }) =>
-				`<option value="${id}"${paid ? ` data-terms="${paid.terms}"` : ""}${pair ? ` data-pair="${pair.join("|")}"` : ""}>${name}</option>`,
-		)
-		.join("")}</optgroup>`;
-
-const limit = labelled(
-	"Monthly limit",
-	'type="text" name="cap" inputmode="decimal" value="10"',
-	{ before: "<span>$</span>" },
-);
-
-const sharing = dialog(
-	"sharing",
-	"Share an API key",
-	`<p id="sharing-about"></p>
-<label class="labelled"><span class="label"><b>API</b><span class="wrong" role="alert"></span></span><span class="field shape"><select name="service">${sharable("Paid", true)}${sharable("Free", false)}</select>${glyph("down")}</span></label>
-${labelled("API key", 'type="password" name="key" placeholder="Paste it here"')}
-${labelled("Password", 'type="password" name="second" placeholder="Paste it here"')}
-${limit}
-<p class="hint" id="sharing-terms"></p>
-<label class="labelled agree"><span class="tick shape"><input type="checkbox" name="agree">${glyph("check")}</span><span>This key is mine, and I'm allowed to share it. I'm responsible for that.</span><span class="wrong unseen" role="alert"></span></label>`,
-	"Share",
-);
-
-const limiting = dialog(
-	"limiting",
-	"Monthly limit",
-	`<p>The most that other people can spend with your key in a month.</p>
-${limit}`,
-	"Save",
-);
-
 export const accountPage = () =>
 	layout({
 		title: `Account - ${name}`,
@@ -270,41 +304,41 @@ export const accountPage = () =>
 		here: "/account",
 		body: `<div class="door in" id="failed" hidden>${empty("Your account didn't load", " ", button("main", "Try again"))}</div>
 <div class="column page in" id="account">
-<div class="top"><h1>Account</h1>${button("outline small", "Log out", { more: ' id="leave"' })}</div>
+<div class="top"><h1>Account</h1>${button("outline small", "Log out", { picture: glyph("leave"), more: ' id="leave"' })}</div>
 <section id="tokens">
-<div class="top"><h2>${name} keys</h2>${info("tokens", `${name} keys`, "Each key works with every API here. Use a separate one for each app or AI agent, so you can revoke it without affecting the others.")}${button("main small new-token", "New key")}</div>
+<div class="top"><h2>${name} keys</h2>${info("tokens", `${name} keys`, "Each key works with every API here. Use a separate one for each app or AI agent, so you can revoke it without affecting the others.")}${button("main small new-token", "New key", { picture: glyph("plus") })}</div>
 <table class="table">
 <thead><tr><th>Name</th><th>Last used</th><th class="money">Spent this month</th><th></th></tr></thead>
 <tbody id="token-list"></tbody>
 </table>
 </section>
-<div id="no-tokens" hidden>${empty("Create your first key", "It works with every API here.", button("main new-token", "Create a key"))}</div>
+<div id="no-tokens" hidden>${empty("Create your first key", "It works with every API here.", button("main new-token", "Create a key", { picture: glyph("plus") }))}</div>
+<section>
+<div class="top"><h2>API keys</h2>${info("keys", "API keys", `Keys from other companies, like Stripe or Exa. They stay encrypted. Only your calls use them, unless you let others use one.`)}${button("outline small", "Add a key", { address: "/#apis", picture: glyph("plus") })}</div>
+<ul class="lines" id="key-list"></ul>
+<p id="no-keys">None yet. ${open} APIs work without one.</p>
+</section>
 <section id="calls" hidden>
 <div class="top"><h2>Latest calls</h2>${info("calls", "latest calls", "We keep this list for 30 days. We don't store your requests or the answers. Calls that cost credits also appear under Credits.")}</div>
 <ul class="lines tight-lines" id="call-list"></ul>
 </section>
 <section class="money">
-<div class="top"><h2>Credits</h2>${info("credits", "credits", "Credits pay for calls to paid APIs with someone's shared key. We don't charge for calls with your own API keys.")}${button("outline small", "Add credits", { more: ' id="buy"' })}</div>
+<div class="top"><h2>Credits</h2>${info("credits", "credits", "Credits pay for calls with someone else's key. Calls with your own API keys cost no credits. When others use your key, you earn credits.")}${button("outline small", "Add credits", { picture: glyph("plus"), more: ' id="buy"' })}</div>
 <p class="balance" id="balance"></p>
 <ul class="lines" id="ledger"></ul>
 </section>
-<section class="shared">
-<div class="top"><h2>Shared keys</h2>${info("shares", "shared keys", "Other people can make calls with an API key you share. They never see the key. If the API is paid, you earn what each call costs, in credits.")}${button("outline small", "Share a key", { more: ' id="share"' })}</div>
-<ul class="lines"><li class="shape"><span><b>Use other people's keys</b><small>For APIs you have no key for. Paid ones cost credits. For free ones, share a key too.</small></span><button type="button" class="switch" id="borrow" role="switch" aria-checked="false" aria-label="Use other people's keys"></button></li></ul>
-<ul class="lines" id="share-list"></ul>
-</section>
 <section>
-<div class="top"><h2>Ways to log in</h2>${info("logins", "ways to log in", "Set up both, so you can still log in if you lose one. We can't reset them for you.")}${button("outline small", "New passkey", { more: ' id="add-passkey"' })}</div>
+<div class="top"><h2>Ways to log in</h2>${info("logins", "ways to log in", "Set up both, so you can still log in if you lose one. We can't reset them for you.")}${button("outline small", "New passkey", { picture: glyph("plus"), more: ' id="add-passkey"' })}</div>
 <ul class="lines" id="logins"></ul>
 </section>
-<section class="top"><h2>Delete account</h2>${button("outline small bad", "Delete", { more: ' id="erase"' })}</section>
+<section class="top"><h2>Delete account</h2>${button("outline small", "Delete", { picture: glyph("trash"), more: ' id="erase"' })}</section>
 <template id="token"><table><tbody><tr class="shape"><th scope="row"><b></b><small><i></i><i class="tail"></i></small></th><td></td><td class="money"></td><td>${copyButton("outline small tight")}${button("outline small tight", "Edit", { picture: glyph("pencil") })}</td></tr></tbody></table></template>
 <template id="line"><li class="shape"><span><b></b><small></small></span></li></template>
-<template id="login-line"><li class="shape"><span><b></b><small></small></span>${button("outline small", "Replace", { picture: glyph("replace") })}${button("outline small bad", "Remove", { picture: glyph("trash") })}</li></template>
+<template id="key-line"><li class="shape"><img class="icon" alt="" width="192" height="192"><span><b></b><small></small></span>${button("outline small tight", "Edit", { picture: glyph("pencil") })}</li></template>
+<template id="login-line"><li class="shape"><span><b></b><small></small></span>${button("outline small", "Replace", { picture: glyph("replace") })}${button("outline small", "Remove", { picture: glyph("trash") })}</li></template>
 ${buying}
 ${replacing}
-${sharing}
-${limiting}
+${giving}
 </div>`,
 	});
 
@@ -359,7 +393,7 @@ ${facts(
 			end: "<span>Yes</span>",
 		},
 		{
-			name: "Us, for keys you share",
+			name: "Us, for keys others can use",
 			about: "You aren't there to decrypt them, so our server can.",
 			end: "<span>Yes</span>",
 			look: "shared",
@@ -442,7 +476,7 @@ ${facts(
 			about: "We remove the key from answers, but only in its usual forms.",
 		},
 		{
-			name: "Calls with a shared key",
+			name: "Calls with someone else's key",
 			about:
 				"The key's owner may see your request in their account with the API.",
 			look: "shared",
@@ -473,12 +507,12 @@ export const termsPage = () =>
 		body: `<article class="column page">
 <h1>Terms</h1>
 <div class="terms">
-<section><h2>What we do</h2><p>We send your calls to other companies' APIs and add your keys. What you may do with an API is between you and that company.</p></section>
+<section><h2>What we do</h2><p>We send your calls to other companies' APIs and add your keys. Each company's own terms apply too.</p></section>
 <section><h2>What you pay</h2><p>$1 of credits pays for $1 of calls. When you add credits, you also pay a fee of <span class="whole">10% + $0.30</span>, and VAT if it applies. Stripe sells you the credits and sends the receipt.</p></section>
-<section class="shared"><h2>If you use a shared key</h2><p>For a paid API, you pay what the API says the call cost, up to $0.50 a call, and nothing if it doesn't say. That goes to the key's owner. Free APIs cost nothing, up to ${freePerDay} calls a day each. The owner may see your requests in their account with the API.</p></section>
+<section class="shared"><h2>If you use someone else's key</h2><p>You pay the price that the owner or the API asks, up to $0.50 a call. Those credits go to the owner, who may see your requests. Some APIs are free, up to ${freePerDay} calls a day.</p></section>
 <section><h2>Refunds</h2><p>Write to ${link(email, `mailto:${email}`)} within 14 days, and include your Stripe receipt. We refund the credits you haven't used, and their share of the fee.</p></section>
-<section class="shared"><h2>If you share a key</h2><p>You say that the key is yours and that you're allowed to share it. You're responsible for that, and for what the company behind the API does about it. Other people can't spend more than your monthly limit. You earn what each call cost, up to $0.50 a call. That's in credits, and we can't pay them out.</p></section>
-<section class="shared"><h2>If a key shouldn't be shared</h2><p>Write to ${link(email, `mailto:${email}`)} and say which API it's for. We can remove any shared key, at any time.</p></section>
+<section class="shared"><h2>If others can use your key</h2><p>Do this only with your own key, and only if you're allowed to. The company can block your key, and that risk is yours. Calls stop at your monthly limit. You earn credits, up to $0.50 a call. We can't pay them out.</p></section>
+<section class="shared"><h2>If a key shouldn't be here</h2><p>Write to ${link(email, `mailto:${email}`)} and say which API it's for. We can stop others from using any key, at any time.</p></section>
 <section><h2>No guarantees</h2><p>This site can go down, and APIs change. You use it as it is.</p></section>
 </div>
 </article>`,

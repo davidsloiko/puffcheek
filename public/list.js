@@ -202,7 +202,7 @@ export const pick = (id) => {
 	const item = items.find((one) => one.id === id);
 	if (!item) return;
 	reveal(item);
-	if (key && needsKey(item)) give(item);
+	if (key && needsKey(item)) give(item.dataset.holder, { item });
 };
 
 const step = (from, by) => {
@@ -245,12 +245,16 @@ list.onclick = (event) => {
 	if (!item) return;
 	if (event.target.closest(".star")) return star(item);
 	if (event.target.closest(".give"))
-		return give(item, { already: () => open(item, true) });
+		return give(item.dataset.holder, {
+			item,
+			already: () => open(item, true),
+		});
 	if (!event.target.closest(".cover")) return;
 	if (event.metaKey || event.ctrlKey) return;
 	event.preventDefault();
 	if (!held) return open(item);
-	give(item, {
+	give(item.dataset.holder, {
+		item,
 		held,
 		after: () => {
 			cameFrom = undefined;

@@ -87,6 +87,13 @@ export const exact = (cents) =>
 		maximumFractionDigits: 4,
 	});
 
+export const fine = (micros = 0) =>
+	(micros / 1000000).toLocaleString("en-US", {
+		style: "currency",
+		currency: "USD",
+		maximumFractionDigits: 6,
+	});
+
 export const short = (cents) => money(cents).replace(".00", "");
 
 export const centsIn = (text) => {

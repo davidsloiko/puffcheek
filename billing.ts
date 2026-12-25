@@ -45,6 +45,17 @@ const stripe = async <T>(
 	return answer;
 };
 
+const tooDisputed = async (env: Environment) => {
+	const [recent] = await rows<{ paid: number; disputed: number }>(
+		env,
+		`SELECT count(*) FILTER (WHERE what = 'Top-up') AS paid,
+		count(*) FILTER (WHERE what = 'Dispute') - count(*) FILTER (WHERE what = 'Dispute undone') AS disputed
+		FROM ledger WHERE at >= ?`,
+		Date.now() - 90 * 86_400_000,
+	);
+	return recent ? recent.disputed * 10 > recent.paid : false;
+};
+
 export const startTopup = async (
 	env: Environment,
 	account: string,
@@ -57,6 +68,8 @@ export const startTopup = async (
 			400,
 			`Pick an amount from $${least / 100} to $${most / 100}.`,
 		);
+	if (await tooDisputed(env))
+		return problem(503, "You can't add credits right now. Try again later.");
 	const id = crypto.randomUUID();
 	const line = (index: number, label: string, cents: number) => ({
 		[`line_items[${index}][quantity]`]: "1",
@@ -207,7 +220,7 @@ const refusal = async (
 	if ((found?.balance ?? 0) < mostPerCall)
 		return problem(
 			402,
-			`You need at least ${most} in credits to call ${what}. You only pay what the call costs. Add credits at ${site}/account.`,
+			`You need at least ${most} in credits for ${what}. You only pay what a call costs. Add credits at ${site}/account.`,
 		);
 	if (found?.left != null && found.left < mostPerCall)
 		return problem(

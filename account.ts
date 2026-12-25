@@ -1,6 +1,12 @@
 import { Buffer } from "node:buffer";
-import { apis, holders } from "./apis.ts";
-import { creditsOf, settlePending, startTopup, thisMonth } from "./billing.ts";
+import { apis, holderFor, holders } from "./apis.ts";
+import {
+	creditsOf,
+	mostPerCall,
+	settlePending,
+	startTopup,
+	thisMonth,
+} from "./billing.ts";
 import {
 	type Environment,
 	problem,
@@ -8,8 +14,17 @@ import {
 	rows,
 	run,
 } from "./environment.ts";
+import { openKey, unpack } from "./public/vault.js";
 import { tryKey } from "./send.ts";
-import { canShare, changeCap, isTaken, saveShare, sharesOf } from "./shares.ts";
+import {
+	borrowsOf,
+	canShare,
+	isTaken,
+	offeredTo,
+	saveShare,
+	sharesOf,
+	wantedBy,
+} from "./shares.ts";
 
 const id = /^[\w-]{43}$/;
 
@@ -26,46 +41,54 @@ type Login = { id: string; account: string; vault: string };
 
 const overview = async (env: Environment, { id, account, vault }: Login) => {
 	await settlePending(env, account);
-	const [logins, tokens, keys, marks, calls, [own], credits, shares] =
-		await Promise.all([
-			rows(
-				env,
-				"SELECT id, kind, added, id = ? AS now FROM logins WHERE account = ? ORDER BY added",
-				id,
-				account,
-			),
-			rows(
-				env,
-				`SELECT id, sealed, cap, added,
+	const [
+		logins,
+		tokens,
+		keys,
+		marks,
+		calls,
+		credits,
+		shares,
+		borrows,
+		offered,
+		wanted,
+	] = await Promise.all([
+		rows(
+			env,
+			"SELECT id, kind, added, id = ? AS now FROM logins WHERE account = ? ORDER BY added",
+			id,
+			account,
+		),
+		rows(
+			env,
+			`SELECT id, sealed, cap, added,
 			(SELECT max(at) FROM calls WHERE token = tokens.id) AS used,
 			(SELECT coalesce(-sum(micros), 0) / 10000.0 FROM ledger WHERE token = tokens.id AND at >= ?) AS spent
 			FROM tokens WHERE account = ? ORDER BY added DESC`,
-				thisMonth(),
-				account,
-			),
-			rows(
-				env,
-				"SELECT service, added FROM keys WHERE account = ? ORDER BY added",
-				account,
-			),
-			rows(
-				env,
-				"SELECT service, star, note FROM marks WHERE account = ?",
-				account,
-			),
-			rows<{ service: string }>(
-				env,
-				"SELECT service, token, status, at FROM calls WHERE account = ? ORDER BY at DESC LIMIT 8",
-				account,
-			),
-			rows<{ borrows: number }>(
-				env,
-				"SELECT borrows FROM accounts WHERE id = ?",
-				account,
-			),
-			creditsOf(env, account),
-			sharesOf(env, account),
-		]);
+			thisMonth(),
+			account,
+		),
+		rows(
+			env,
+			"SELECT service, added FROM keys WHERE account = ? ORDER BY added",
+			account,
+		),
+		rows(
+			env,
+			"SELECT service, star, note FROM marks WHERE account = ?",
+			account,
+		),
+		rows<{ service: string }>(
+			env,
+			"SELECT service, token, status, at FROM calls WHERE account = ? ORDER BY at DESC LIMIT 8",
+			account,
+		),
+		creditsOf(env, account),
+		sharesOf(env, account),
+		borrowsOf(env, account),
+		offeredTo(env, account),
+		wantedBy(env, account),
+	]);
 	const named = calls.map((call) => ({
 		...call,
 		name: apis.find(({ id }) => id === call.service)?.name ?? call.service,
@@ -80,7 +103,9 @@ const overview = async (env: Environment, { id, account, vault }: Login) => {
 			calls: named,
 			credits,
 			shares,
-			borrows: Boolean(own?.borrows),
+			borrows,
+			offered,
+			wanted,
 		},
 		{ headers: { "Cache-Control": "no-store" } },
 	);
@@ -128,7 +153,10 @@ const signUp = async (asked: Pick<Asked, "env" | "text">, secret: string) => {
 };
 
 const remove =
-	(table: "logins" | "tokens" | "keys" | "shares", by: "id" | "service") =>
+	(
+		table: "logins" | "tokens" | "keys" | "shares" | "borrows",
+		by: "id" | "service",
+	) =>
 	async ({ env, login, which }: Asked) => {
 		await run(
 			env,
@@ -195,38 +223,53 @@ const changeToken = async (asked: Asked) => {
 const saveKey = async ({ env, login, which, text }: Asked) => {
 	const key = text("sealed", sealed);
 	if (!key || !holders.some(({ id }) => id === which)) return incomplete();
-	await run(
-		env,
-		"INSERT INTO keys (account, service, sealed, added) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET sealed = excluded.sealed, added = excluded.added",
-		login.account,
-		which,
-		key,
-		Date.now(),
-	);
+	const forget = (table: "shares" | "borrows") =>
+		env.DB.prepare(
+			`DELETE FROM ${table} WHERE account = ? AND service = ?`,
+		).bind(login.account, which);
+	await env.DB.batch([
+		forget("shares"),
+		forget("borrows"),
+		env.DB.prepare(
+			"INSERT INTO keys (account, service, sealed, added) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET sealed = excluded.sealed, added = excluded.added",
+		).bind(login.account, which, key, Date.now()),
+	]);
 	return done();
 };
 
-const leastShared = 100;
+const limits = { least: 100, most: 1_000_000 };
 
-const mostShared = 1_000_000;
+const prices = {
+	free: { least: 0, most: 0 },
+	dollar: { least: 10_000, most: 1_000_000 },
+	credit: { least: 100, most: mostPerCall },
+	call: { least: 100, most: mostPerCall },
+};
+
+const within = (value: unknown, { least, most }: typeof limits) =>
+	Number.isInteger(value) && Number(value) >= least && Number(value) <= most
+		? Number(value)
+		: undefined;
 
 const shareKey = async (asked: Asked) => {
 	const { env, login, which, given, text } = asked;
-	const key = text("key", /^[\x21-\x7e]{8,1000}$/);
-	const holder = holders.find(({ id }) => id === which);
-	const [api] = holder?.canShare ? holder.users : [];
-	if (!holder || !api || !canShare(env)) return incomplete();
-	const { cap, fine } = capIn(asked);
-	const limit = api.paid ? Number(cap) : null;
-	if (limit !== null && !(fine && limit >= leastShared && limit <= mostShared))
-		return problem(
-			400,
-			`Pick a limit from $${leastShared / 100} to $${mostShared / 100}.`,
-		);
-	if (limit !== null && given.key === undefined)
-		return (await changeCap(env, login.account, which, limit))
-			? done()
-			: incomplete();
+	const vault = text("vault", id);
+	const holder = holderFor(which);
+	const { priced, users: [api] = [] } = holder ?? {};
+	if (!vault || !holder || !priced || !api || !canShare(env))
+		return incomplete();
+	const limit = priced === "free" ? null : within(given.cap, limits);
+	const price = within(given.price, prices[priced]);
+	if (limit === undefined || price === undefined) return incomplete();
+	const [held] = await rows<{ sealed: string }>(
+		env,
+		"SELECT sealed FROM keys WHERE account = ? AND service = ?",
+		login.account,
+		which,
+	);
+	const key =
+		held &&
+		(await openKey(unpack(vault), which, held.sealed).catch(() => undefined));
 	if (!key) return incomplete();
 	if (key.toUpperCase() === "DEMO_KEY")
 		return problem(400, "That's a public test key, not yours.");
@@ -236,7 +279,21 @@ const shareKey = async (asked: Asked) => {
 	if (busy)
 		return problem(502, `${holder.name} isn't answering. Try again later.`);
 	if (!ok) return problem(400, `${holder.name} doesn't accept that key.`);
-	await saveShare(env, login.account, which, key, limit);
+	await saveShare(env, login.account, which, key, limit, price);
+	return done();
+};
+
+const borrowKey = async ({ env, login, which, given }: Asked) => {
+	const priced = holderFor(which)?.priced;
+	const most = priced && within(given.most, prices[priced]);
+	if (most === undefined) return incomplete();
+	await run(
+		env,
+		"INSERT INTO borrows (account, service, most) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET most = excluded.most",
+		login.account,
+		which,
+		most,
+	);
 	return done();
 };
 
@@ -274,15 +331,8 @@ const actions: Record<string, (asked: Asked) => Promise<Response>> = {
 	"DELETE keys": remove("keys", "service"),
 	"PUT shares": shareKey,
 	"DELETE shares": remove("shares", "service"),
-	"PUT borrows": async ({ env, login, given }) => {
-		await run(
-			env,
-			"UPDATE accounts SET borrows = ? WHERE id = ?",
-			given.on === true ? 1 : 0,
-			login.account,
-		);
-		return done();
-	},
+	"PUT borrows": borrowKey,
+	"DELETE borrows": remove("borrows", "service"),
 	"PUT marks": saveMark,
 	"POST topups": ({ env, login, given, origin }) =>
 		startTopup(env, login.account, given.cents, origin),

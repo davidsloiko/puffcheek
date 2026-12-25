@@ -76,7 +76,8 @@ export const send = async (sent: Sent, key = "") => {
 export const ourName = `${name}/1.0 (+${site})`;
 
 export const tryKey = async (api: Api, key: string) => {
-	const { check } = api.paid ?? {};
+	const { check = api.body ? { call: api.call, body: "{}" } : undefined } =
+		api.lend ?? {};
 	const { host, pathname, search } = new URL(
 		`https://${check?.call ?? exampleOf(api)}`,
 	);
@@ -96,9 +97,11 @@ export const tryKey = async (api: Api, key: string) => {
 		},
 		key,
 	);
-	await response.body?.cancel();
+	const text = await response.text().catch(() => "");
 	const { ok, status } = response;
 	const busy = status === 429 || status >= 500;
-	const accepted = check ? !busy && ![401, 402, 403].includes(status) : ok;
+	const wrong =
+		[401, 402, 403].includes(status) || api.lend?.refused?.test(text);
+	const accepted = check ? !busy && !wrong : ok;
 	return { ok: accepted, busy };
 };

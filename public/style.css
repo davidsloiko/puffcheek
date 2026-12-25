@@ -537,11 +537,20 @@ code {
 	inset: -0.5rem;
 }
 
-.switch[aria-checked="true"] {
+.switch input {
+	position: absolute;
+	inset: -0.5rem;
+	z-index: 1;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.switch:has(:checked) {
 	background: var(--main);
 }
 
-.switch[aria-checked="true"]::before {
+.switch:has(:checked)::before {
 	translate: 1.125rem;
 }
 
@@ -1603,8 +1612,12 @@ dialog .secret {
 	gap: 0.875rem;
 }
 
-.about p {
-	margin-top: 1px;
+form:has(.about) + .shut {
+	margin-top: 0.5rem;
+}
+
+.about + p {
+	margin-top: 0.75rem;
 }
 
 .hint {
@@ -1701,9 +1714,43 @@ dialog .secret {
 	opacity: 1;
 }
 
-.tick:has(:focus-visible) {
+:is(.tick, .switch, .segments):has(:focus-visible) {
 	outline: 2px solid var(--main);
 	outline-offset: 2px;
+}
+
+.lending {
+	margin-top: 1.5rem;
+}
+
+.turns {
+	display: flex;
+	align-items: center;
+	gap: 1.375rem;
+}
+
+.turns label {
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.pair {
+	display: flex;
+	gap: 0.75rem;
+}
+
+.pair > * {
+	flex: 1;
+	min-width: 0;
+}
+
+.theirs .turns {
+	margin-top: 1.25rem;
+	font-weight: 600;
+}
+
+.deal {
+	margin-top: 0.25rem;
 }
 
 .sum {
@@ -1736,20 +1783,71 @@ dialog .secret {
 	font-weight: 600;
 }
 
-.amounts {
-	display: grid;
-	grid-template-columns: repeat(4, 1fr);
-	gap: 0.5rem;
-	margin-top: 1.125rem;
-}
-
-.amounts .button {
-	padding: 0;
-}
-
-.amounts [aria-pressed="true"] {
+.segments {
+	--round: 1.25rem;
 	--back: var(--fill-more);
-	--rim: var(--ink);
+	display: grid;
+	grid-auto-columns: 1fr;
+	grid-auto-flow: column;
+	margin-top: 1.25rem;
+	padding: 0.25rem;
+}
+
+.segments::after {
+	content: "";
+	position: absolute;
+	inset: 0.25rem auto 0.25rem 0.25rem;
+	z-index: -1;
+	width: calc((100% - 0.5rem) / 2);
+	border-radius: 0.6875rem;
+	background: var(--page);
+	opacity: 0;
+	translate: calc(100% * var(--at, 0));
+	transition:
+		translate var(--move),
+		opacity var(--quick);
+}
+
+.segments:has(label:nth-child(4))::after {
+	width: calc((100% - 0.5rem) / 4);
+}
+
+.segments:has(:checked)::after {
+	opacity: 1;
+}
+
+.segments:has(label:nth-child(2) :checked) {
+	--at: 1;
+}
+
+.segments:has(label:nth-child(3) :checked) {
+	--at: 2;
+}
+
+.segments:has(label:nth-child(4) :checked) {
+	--at: 3;
+}
+
+.segments label {
+	position: relative;
+	color: var(--soft);
+	font-weight: 600;
+	line-height: 2.25rem;
+	text-align: center;
+	cursor: pointer;
+	transition: color var(--quick);
+}
+
+.segments label:has(:checked) {
+	color: var(--ink);
+}
+
+.segments input {
+	position: absolute;
+	inset: 0;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
 }
 
 .choices {
@@ -1899,7 +1997,7 @@ dialog .secret {
 		--rim: var(--line-more);
 	}
 
-	.switch[aria-checked="false"]:hover {
+	.turns:hover .switch:not(:has(:checked)) {
 		background: var(--line-more);
 	}
 
@@ -2342,10 +2440,6 @@ dialog .secret {
 
 	.button {
 		padding: 0 0.75rem;
-	}
-
-	.amounts {
-		grid-template-columns: 1fr;
 	}
 
 	.lines li,

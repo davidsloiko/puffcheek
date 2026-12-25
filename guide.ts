@@ -3,14 +3,14 @@ import { keyVariable, name, viaOf } from "./site.ts";
 
 const needs = { optional: " (key optional)", required: " (needs key)" };
 
-const costs = " (costs money)";
+const risks = { costs: " (costs money)", changes: " (can change things)" };
 
 const about = (api: Api) => {
 	const example = exampleOf(api);
 	const [host] = example.split("/");
 	const others = api.hosts.filter((other) => other.split("/")[0] !== host);
 	return [
-		`- ${api.name}${api.key ? needs[api.key] : ""}${api.paid ? costs : ""}: ${api.about}. Docs: ${api.docs}`,
+		`- ${api.name}${api.key ? needs[api.key] : ""}${api.risk ? risks[api.risk] : ""}: ${api.about}. Docs: ${api.docs}`,
 		`  ${api.body ? "POST" : "GET"} ${example}${api.body ? ` ${api.body}` : ""}${api.accept ? ` (Accept: ${api.accept})` : ""}`,
 		...(others.length ? [`  Also: ${others.join(", ")}`] : []),
 		...(api.note ? [`  ${api.note}`] : []),
@@ -38,7 +38,9 @@ Look for a ${name} key in the ${keyVariable} environment variable, or wherever y
 
 The user adds their own API keys at ${origin}. Those stay hidden from you, and are filled in on the way through. Never ask the user to paste one to you, or anything that starts with "puffcheek_password_". If a call needs something from them, or their credits or a limit ran out, the error says what and where.
 
-APIs marked "costs money" charge for each call, and say in the answer how much. The user pays that with their own key, or with credits if they turned on shared keys. Ask the user before you make many of these.
+APIs marked "costs money" charge the user for calls. Ask before you make many of these.
+
+APIs marked "can change things" act on the user's own accounts. Ask before any call that sends, edits, buys or deletes something.
 
 ## The APIs
 

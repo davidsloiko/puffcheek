@@ -1,12 +1,12 @@
 const bytes = (text) => new TextEncoder().encode(text);
 
-const pack = (data) =>
+export const pack = (data) =>
 	btoa(String.fromCharCode(...new Uint8Array(data)))
 		.replaceAll("+", "-")
 		.replaceAll("/", "_")
 		.replaceAll("=", "");
 
-const unpack = (text) =>
+export const unpack = (text) =>
 	Uint8Array.from(
 		atob(text.replaceAll("-", "+").replaceAll("_", "/")),
 		(letter) => letter.charCodeAt(0),

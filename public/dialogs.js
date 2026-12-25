@@ -146,7 +146,7 @@ export const startSheet = (dialog, clear) => {
 			line && document.querySelector(`[data-id="${line.dataset.id}"]`);
 		firstSeen([
 			now && all("button", now)[all("button", line).indexOf(opener)],
-			...all(".new-token, #share, #add-passkey, header .in"),
+			...all(".new-token, #add-passkey, header .in"),
 		])?.focus({ preventScroll: true });
 	});
 	dialog.querySelector(".shut").onclick = shut;

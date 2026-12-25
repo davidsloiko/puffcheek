@@ -1,4 +1,4 @@
-import { type Api, exampleOf, holderOf, holders } from "./apis.ts";
+import { type Api, exampleOf, holderOf } from "./apis.ts";
 import { logo } from "./art.ts";
 import { drawer, emblem, type emblems, glyph } from "./icons.ts";
 import {
@@ -66,6 +66,14 @@ export const labelled = (
 ) =>
 	`<label class="${`labelled ${look}`.trim()}"${more}><span class="label"><b>${label}</b><span class="wrong" role="alert"></span></span><span class="field shape">${before}<input ${/autocomplete/.test(input) ? "" : 'autocomplete="off" '}autocapitalize="off" spellcheck="false" ${input}></span></label>`;
 
+export const segments = (
+	name: string,
+	about: string,
+	options: [value: string, label: string][],
+	more = "",
+) =>
+	`<div class="segments shape" role="radiogroup" aria-label="${about}"${more}>${options.map(([value, label]) => `<label><input type="radio" name="${name}" value="${value}"><span>${label}</span></label>`).join("")}</div>`;
+
 const shut = `<button type="button" class="tool shut" aria-label="Close" title="Close">${glyph("close")}</button>`;
 
 export const dialog = (
@@ -78,7 +86,6 @@ export const dialog = (
 	`<dialog class="shape" id="${id}" aria-labelledby="${id}-title"><form>${title.startsWith("<") ? title : `<h2 id="${id}-title">${title}</h2>`}${inside}<div class="choices">${submit(`${look} wide`, go)}${extra}</div></form>${shut}</dialog>`;
 
 export const row = (api: Api, eager: boolean) => {
-	const holder = holders.find(({ id }) => id === holderOf(api));
 	const find = [api.about, api.category, ...api.ask, ...api.hosts]
 		.join(" ")
 		.toLowerCase();
@@ -90,16 +97,7 @@ export const row = (api: Api, eager: boolean) => {
 		call: exampleOf(api),
 		accept: api.accept,
 		body: api.body,
-		...(api.key &&
-			holder && {
-				key: api.key,
-				holder: holder.id,
-				from: holder.name,
-				get: holder.getKey,
-				pair: holder.pair?.join("|"),
-				covers: String(holder.users.length),
-				lent: holder.canShare ? "yes" : undefined,
-			}),
+		...(api.key && { key: api.key, holder: holderOf(api) }),
 	};
 	const about = Object.entries(data)
 		.filter(([, value]) => value)
@@ -169,7 +167,7 @@ ${labelled("Monthly limit", 'type="text" name="cap" inputmode="decimal" placehol
 <p class="hint money">Calls that cost credits stop at this limit until the 1st.</p>`,
 	"Save",
 	{
-		extra: button("outline bad wide", "Revoke", { more: ' id="revoke"' }),
+		extra: button("outline wide", "Revoke", { more: ' id="revoke"' }),
 	},
 );
 

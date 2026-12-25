@@ -16,7 +16,7 @@ import {
 	readKey,
 } from "./public/vault.js";
 import { headersFor, ourName, partsOf, type Sent, send } from "./send.ts";
-import { canShare, isShared } from "./shares.ts";
+import { canShare, offeredTo } from "./shares.ts";
 import { name, site } from "./site.ts";
 
 const aboutTheCaller =
@@ -108,10 +108,11 @@ const unlock = async (env: Environment, api: Api, token: string) => {
 		account: string;
 		vault: string;
 		sealed: string | null;
-		borrows: number;
+		borrows: string | null;
+		most: number;
 	}>(
 		env,
-		"SELECT tokens.account, tokens.vault, keys.sealed, accounts.borrows FROM tokens JOIN accounts ON accounts.id = tokens.account LEFT JOIN keys ON keys.account = tokens.account AND keys.service = ? WHERE tokens.id = ?",
+		"SELECT tokens.account, tokens.vault, keys.sealed, borrows.service AS borrows, borrows.most FROM tokens LEFT JOIN keys ON keys.account = tokens.account AND keys.service = ?1 LEFT JOIN borrows ON borrows.account = tokens.account AND borrows.service = ?1 WHERE tokens.id = ?2",
 		service,
 		id,
 	);
@@ -128,6 +129,7 @@ const unlock = async (env: Environment, api: Api, token: string) => {
 		account: holder.account,
 		key,
 		borrows: canShare(env) && Boolean(holder.borrows),
+		most: holder.most,
 	};
 };
 
@@ -265,8 +267,13 @@ export const call = async (
 	context.waitUntil(borrowing.catch(() => {}));
 	const lent = await borrowing;
 	if (lent?.refused) return lent.refused;
-	if (needsKey && !own && !lent)
-		return missingKey(api, !holder?.borrows && (await isShared(env, api)));
+	if (needsKey && !own && !lent) {
+		const offered = holder ? await offeredTo(env, holder.account) : [];
+		return missingKey(api, {
+			asked: Boolean(holder?.borrows),
+			offered: offered.some(({ service }) => service === holderOf(api)),
+		});
+	}
 
 	const answer = lent?.answer ?? (await send(sent, own || undefined));
 	const { status } = answer.response;

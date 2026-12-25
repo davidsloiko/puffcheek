@@ -28,3 +28,14 @@ for (const button of all(".info")) {
 		passing = false;
 	};
 }
+
+addEventListener(
+	"keydown",
+	(event) => {
+		const card = document.querySelector("dialog .card:popover-open");
+		if (event.key !== "Escape" || !card) return;
+		event.preventDefault();
+		card.hidePopover();
+	},
+	{ capture: true },
+);

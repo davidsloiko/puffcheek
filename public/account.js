@@ -2,6 +2,7 @@ import { editToken, keyCopied, newToken, readToken } from "./agents.js";
 import { leaveTo } from "./back.js";
 import { busy, copyFrom, showSecret, startDialog, sure } from "./dialogs.js";
 import { feeOn, least, most } from "./fee.js";
+import { give, holderOf } from "./keys.js";
 import { flash, toast } from "./motion.js";
 import { createPasskey } from "./passkey.js";
 import {
@@ -20,7 +21,6 @@ import {
 	all,
 	at,
 	centsIn,
-	checkKey,
 	clock,
 	copyOf,
 	day,
@@ -35,10 +35,6 @@ import {
 	short,
 } from "./tools.js";
 import { makeKey, readKey, sealVault } from "./vault.js";
-
-const leastShared = 100;
-const mostShared = 1000000;
-const limits = `From ${short(leastShared)} to ${short(mostShared)}`;
 
 const lineOf = (title, about, ...ends) => {
 	const line = copyOf("line");
@@ -122,61 +118,41 @@ const drawCredits = () => {
 	);
 };
 
-let limited;
-const openLimit = startDialog("limiting", async () => {
-	const { cap: amount } = at("limiting").firstElementChild.elements;
-	const cap = centsIn(amount.value);
-	if (!(cap >= leastShared && cap <= mostShared)) throw fail(limits, 0);
-	const { service, name } = limited;
-	await api("PUT", `shares/${service}`, { cap });
-	await load();
-	flash(document.querySelector(`[data-id="share ${service}"]`));
-	toast(`${name} limit saved`);
-});
-const askLimit = (service, name, cap) => {
-	limited = { service, name };
-	openLimit();
-	at("limiting-title").textContent = `Monthly limit for ${name}`;
-	const { cap: amount } = at("limiting").firstElementChild.elements;
-	amount.value = short(cap).slice(1);
-	amount.select();
+const aboutKey = (id) => {
+	const share = mine.shares?.find(({ service }) => service === id);
+	if (!mine.keys.some(({ service }) => service === id)) {
+		const [offer, own] = [mine.offered, mine.borrows].map((list) =>
+			list.find(({ service }) => service === id),
+		);
+		if (!offer) return "Waiting for someone's key";
+		return offer.price > own.most
+			? "Waiting for a lower price"
+			: "Someone else's";
+	}
+	if (!share) return "Only you use it";
+	if (share.refused) return "Not working right now";
+	return share.cap === null
+		? "Others can use it"
+		: `Others spent ${exact(share.used)} of ${short(share.cap)}`;
 };
 
-const drawShares = () => {
-	if (!mine.shares) return;
-	at("borrow").setAttribute("aria-checked", mine.borrows);
-	at("share-list").replaceChildren(
-		...mine.shares.map(({ service, name, refused, cap, used }) => {
-			const spent =
-				cap === null
-					? "Free, so you can use other people's too"
-					: `${exact(used)} of ${short(cap)} used this month`;
-			const about = refused ? `${name} isn't accepting it right now` : spent;
-			const [edit, remove] = all("button", copyOf("login-line"));
-			edit.hidden = cap === null;
-			setLabel(edit, "Limit");
-			edit.querySelector("use").setAttribute("href", "#i-pencil");
-			edit.ariaLabel = `Change the monthly limit for ${name}`;
-			edit.onclick = () => askLimit(service, name, cap);
-			remove.ariaLabel = `Stop sharing your ${name} key`;
-			remove.onclick = () =>
-				sure(
-					`Stop sharing your ${name} key?`,
-					"Other people can't use it anymore. You keep what you earned.",
-					"Stop",
-					async () => {
-						await api("DELETE", `shares/${service}`);
-						await change({
-							shares: mine.shares.filter((one) => one.service !== service),
-						});
-						toast(`Your ${name} key isn't shared anymore`);
-					},
-				);
-			const line = lineOf(name, about, edit, remove);
-			line.dataset.id = `share ${service}`;
-			return line;
-		}),
-	);
+const keyLine = (service) => {
+	const holder = holderOf(service);
+	const line = copyOf("key-line");
+	const edit = line.querySelector("button");
+	line.dataset.id = `key ${service}`;
+	line.querySelector("img").src = `/logos/${holder.icon}.webp`;
+	line.querySelector("b").textContent = holder.name;
+	line.querySelector("small").textContent = aboutKey(service);
+	edit.ariaLabel = `Edit your ${holder.name} key`;
+	edit.onclick = () => give(service);
+	return line;
+};
+
+const drawKeyList = () => {
+	const held = [...mine.keys, ...mine.borrows].map(({ service }) => service);
+	at("key-list").replaceChildren(...held.map(keyLine));
+	at("no-keys").hidden = held.length > 0;
 };
 
 const addLogin = async (login) => {
@@ -260,28 +236,26 @@ const drawLogins = () => {
 };
 
 const startBuying = () => {
-	const [amount] = all("input", at("buying"));
-	const presets = all("[data-dollars]", at("buying"));
-	const [credits, fee, total] = all("dd", at("buying"));
+	const form = at("buying").firstElementChild;
+	const { other, amount } = form.elements;
+	const [credits, fee, total] = all("dd", form);
 	const add = () => {
-		const cents = centsIn(amount.value);
+		const cents = centsIn(other.value);
 		const fine = cents >= least && cents <= most;
 		credits.textContent = fine ? money(cents) : "–";
 		fee.textContent = fine ? money(feeOn(cents)) : "–";
 		total.textContent = fine ? money(cents + feeOn(cents)) : "–";
-		for (const button of presets) {
-			const same = Number(button.dataset.dollars) * 100 === cents;
-			button.setAttribute("aria-pressed", same);
-		}
+		for (const choice of amount)
+			choice.checked = Number(choice.value) * 100 === cents;
 	};
-	amount.addEventListener("input", add);
-	for (const button of presets)
-		button.onclick = () => {
-			amount.value = button.dataset.dollars;
-			amount.dispatchEvent(new Event("input"));
-		};
+	other.addEventListener("input", add);
+	for (const choice of amount)
+		choice.addEventListener("change", () => {
+			other.value = choice.value;
+			other.dispatchEvent(new Event("input", { bubbles: true }));
+		});
 	const open = startDialog("buying", async () => {
-		const cents = centsIn(amount.value);
+		const cents = centsIn(other.value);
 		if (!(cents >= least && cents <= most))
 			throw fail(`From ${short(least)} to ${short(most)}`);
 		const { url } = await api("POST", "topups", { cents });
@@ -291,73 +265,15 @@ const startBuying = () => {
 	at("buy").onclick = () => {
 		open();
 		add();
-		presets[0].focus();
-	};
-};
-
-const startSharing = () => {
-	const form = at("sharing").firstElementChild;
-	const { service, key: first, second, cap, agree } = form.elements;
-	const [, one, two, most] = all(".labelled", form);
-	const chosen = () => service.selectedOptions[0];
-	const fit = () => {
-		const { pair, terms } = chosen().dataset;
-		const names = pair?.split("|") ?? ["API key"];
-		one.querySelector("b").textContent = names[0];
-		two.querySelector("b").textContent = names[1] ?? "";
-		two.hidden = !pair;
-		most.hidden = !terms;
-		at("sharing-terms").hidden = !terms;
-		at("sharing-terms").textContent = terms ?? "";
-		at("sharing-about").textContent = terms
-			? "Each call earns you what it cost, in credits. Our server can open this key by itself, unlike your own API keys."
-			: "Other people can read public data with it, and you can use theirs. Our server can open this key by itself, unlike your own API keys.";
-	};
-	const open = startDialog("sharing", async () => {
-		const { pair, terms } = chosen().dataset;
-		const given = [first, ...(pair ? [second] : [])].map(({ value }) =>
-			value.trim(),
-		);
-		for (const [index, text] of given.entries()) checkKey(text, index + 1);
-		const limit = terms ? centsIn(cap.value) : null;
-		if (terms && !(limit >= leastShared && limit <= mostShared))
-			throw fail(limits, 3);
-		if (!agree.checked) throw fail("Tick the box first", 4);
-		const { value: id, textContent: name } = chosen();
-		const body = { key: given.join(":"), cap: limit };
-		try {
-			await api("PUT", `shares/${id}`, body);
-		} catch (error) {
-			throw error.status === 400 ? fail(error.message, 1) : error;
-		}
-		await load();
-		flash(document.querySelector(`[data-id="share ${id}"]`));
-		toast(`Your ${name} key is shared`);
-	});
-	service.onchange = fit;
-	at("share").onclick = () => {
-		open();
-		fit();
-	};
-	at("borrow").onclick = () => {
-		const put = async (on) => {
-			await api("PUT", "borrows", { on });
-			await change({ borrows: on });
-			toast(on ? "You can use shared keys now" : "Shared keys are off");
-		};
-		if (mine.borrows) return busy(at("borrow"), () => put(false));
-		const balance = money(Math.floor(mine.credits?.cents ?? 0));
-		sure(
-			"Use other people's keys?",
-			`Paid APIs cost what the API charges, from your credits. You have ${balance}. For free APIs, share a key too. The key's owner may see your requests.`,
-			"Turn on",
-			() => put(true),
-			{ harmless: true },
-		);
+		amount[0].focus();
 	};
 };
 
 const paid = () => {
+	if (location.search === "?add") {
+		history.replaceState(null, "", "/account");
+		at("buy").click();
+	}
 	if (location.search !== "?paid") return;
 	history.replaceState(null, "", "/account");
 	const last = mine.credits?.entries.find(({ what }) => what === "Top-up");
@@ -373,11 +289,10 @@ export const startAccount = () => {
 	watch(async () => {
 		await drawTokens();
 		drawCredits();
-		drawShares();
+		drawKeyList();
 		drawLogins();
 	});
 	startBuying();
-	startSharing();
 	for (const button of all(".new-token"))
 		button.onclick = () => busy(button, newToken);
 	at("add-passkey").onclick = () => addPasskey(at("add-passkey"));

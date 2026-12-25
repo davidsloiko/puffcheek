@@ -1,9 +1,22 @@
 import { newToken } from "./agents.js";
-import { startDialog, sure } from "./dialogs.js";
+import { busy, startDialog, sure } from "./dialogs.js";
 import { enter } from "./entry.js";
-import { complain, flash, settle, toast } from "./motion.js";
-import { api, change, key, mine, seal } from "./session.js";
-import { all, at, brand, checkKey, day, reason, setLabel } from "./tools.js";
+import { complain, flash, resize, settle, toast } from "./motion.js";
+import { api, change, key, load, mine, seal, vaultNow } from "./session.js";
+import {
+	all,
+	at,
+	brand,
+	checkKey,
+	day,
+	fail,
+	fine,
+	money,
+	reason,
+	setLabel,
+	short,
+} from "./tools.js";
+import { pack } from "./vault.js";
 
 const shapes = [
 	[/^(github_pat_|gh[opsu]_)/, ["github"]],
@@ -31,33 +44,186 @@ export const looksLikeKey = (text) =>
 export const likelyFor = (text) =>
 	shapes.filter(([shape]) => shape.test(text)).flatMap(([, ids]) => ids);
 
-const dialog = at("giving");
-const [first, second] = all(".labelled", dialog);
-const inputs = all("input", dialog);
-let asked;
-let then;
+export const holderOf = (id) =>
+	at("holders").content.querySelector(`[data-id="${id}"]`).dataset;
+const find = (list, id) => list?.find(({ service }) => service === id);
+const without = (list, id) => list?.filter(({ service }) => service !== id);
+const isReady = (id) => Boolean(find(mine.keys, id) ?? find(mine.borrows, id));
+const isLending = () => mine.shares?.some(({ refused }) => !refused);
 
 export const makeOne = {
 	label: "Make one",
 	run: () => newToken().catch((error) => complain(reason(error))),
 };
 
-const open = startDialog("giving", async () => {
-	const item = asked;
-	const after = then;
-	const { holder, pair, covers, from } = item.dataset;
-	const used = pair ? inputs : inputs.slice(0, 1);
-	const given = used.map(({ value }) => value.trim());
-	given.forEach(checkKey);
-	const sealed = await seal(`key for ${holder}`, given.join(":"));
+const limits = [1, 10000];
+const prices = {
+	dollar: [0.01, 1],
+	credit: [0.0001, 0.5],
+	call: [0.0001, 0.5],
+};
+const units = { dollar: "$1 of use", credit: "credit", call: "call" };
+const least = 50;
+
+const dialog = at("giving");
+const form = dialog.firstElementChild;
+const part = (selector) => form.querySelector(selector);
+const { one, two, lend, price, cap, agree, most, whose } = form.elements;
+const boxOf = (input) => input.closest(".labelled");
+const fields = all(".labelled", form);
+const [save, remove] = all(".choices button", form);
+let asked;
+let then;
+let lit;
+
+const amountIn = (input, [low, high], unit) => {
+	const amount = Number(input.value.replace(/[$\s]/g, "").replace(",", "."));
+	if (input.value && amount >= low && amount <= high)
+		return Math.round(amount * unit);
+	throw fail(`$${low} to $${high}`, fields.indexOf(boxOf(input)));
+};
+
+const priceIn = (input, priced) =>
+	priced === "free" ? 0 : amountIn(input, prices[priced], 1000000);
+
+const showMine = ({ id, name, priced }) => {
+	const share = find(mine.shares, id);
+	const offer = find(mine.offered, id);
+	const want = find(mine.wanted, id);
+	const isFree = priced === "free";
+	part(".get").hidden = Boolean(find(mine.keys, id));
+	part(".lending").hidden = !priced || !mine.shares;
+	part(".lent").hidden = !lend.checked;
+	part(".pair").hidden = isFree;
+	boxOf(price).querySelector("b").textContent = `Price per ${units[priced]}`;
+	const going = [
+		offer && `Others ask ${fine(offer.price)}.`,
+		want && `People pay up to ${fine(want.most)}.`,
+	].filter(Boolean);
+	part(".going").hidden = isFree || !going.length;
+	part(".going").textContent = going.join(" ");
+	boxOf(agree).hidden = Boolean(share);
+	part(".agree .tick + span").textContent =
+		`This key is mine. If ${name} blocks it, that's my risk.`;
+};
+
+const showTheirs = ({ id, priced, calls }) => {
+	const offer = find(mine.offered, id);
+	const cents = Math.floor(mine.credits?.cents ?? 0);
+	const isFree = priced === "free";
+	const price = isLending()
+		? "It's free."
+		: "It's free, if you let others use one of your keys too.";
+	part(".deal").textContent = [
+		!offer && "Nobody lends one yet. Your calls work as soon as someone does.",
+		isFree ? price : offer && `The lowest price now is ${fine(offer.price)}.`,
+		"The key's owner may see your requests.",
+	]
+		.filter(Boolean)
+		.join(" ");
+	at("about-borrow").textContent = [
+		isFree
+			? "You can make 500 calls a day."
+			: "You pay for what a call uses, and at most $0.50 for one. Failed calls are free, unless the API charges for them. The cheapest key is used first.",
+		`It works for: ${calls}.`,
+	].join(" ");
+	boxOf(most).hidden = isFree;
+	boxOf(most).querySelector("b").textContent =
+		`Most you pay per ${units[priced]}`;
+	boxOf(most).nextElementSibling.hidden = isFree;
+	part(".funds").textContent = money(cents);
+	part(".theirs .link").hidden = cents >= least;
+};
+
+const show = () => {
+	const { id, name, priced, required, covers, risk } = asked;
+	const own = find(mine.keys, id);
+	const borrowed = find(mine.borrows, id);
+	const theirs = whose.value === "theirs";
+	const about = [
+		covers && `Works for ${covers} APIs.`,
+		!required && "Optional, for a higher limit.",
+		risk,
+	].filter(Boolean);
+	at("giving-title").textContent = theirs
+		? `${name} key`
+		: `${own ? "Your" : "Add your"} ${name} key`;
+	part(".risk").hidden = theirs;
+	part(".risk").textContent = about.join(" ") || "Your browser encrypts it.";
+	part(".segments").hidden = Boolean(own) || !priced || !mine.shares;
+	part(".mine").hidden = theirs;
+	part(".theirs").hidden = !theirs;
+	showMine(asked);
+	showTheirs(asked);
+	setLabel(save, theirs && !borrowed ? "Use it" : "Save");
+	save.hidden = Boolean(theirs && borrowed && priced === "free");
+	setLabel(remove, theirs ? "Stop using it" : "Remove");
+	remove.hidden = !(theirs ? borrowed : own);
+};
+
+const borrow = async ({ id, name, priced }) => {
+	const before = find(mine.borrows, id);
+	const top = priceIn(most, priced);
+	if (priced === "free" && !isLending())
+		throw new Error("Let others use one of your keys first");
+	await api("PUT", `borrows/${id}`, { most: top });
+	await change({
+		borrows: [...without(mine.borrows, id), { service: id, most: top }],
+	});
+	if (before) return `${name} price saved`;
+	return find(mine.offered, id)
+		? `You can use someone else's ${name} key now`
+		: `You're waiting for someone's ${name} key`;
+};
+
+const putKey = async (id, used, given) => {
+	const sealed = await seal(`key for ${id}`, given.join(":"));
 	const scrambled = used.map((input, index) => {
 		input.type = "text";
 		return settle(input, sealed.slice(index * 9, 60), 560, (shown) => {
 			input.value = shown;
 		});
 	});
+	await Promise.all([api("PUT", `keys/${id}`, { sealed }), ...scrambled]);
+	await change({
+		keys: [...without(mine.keys, id), { service: id, added: Date.now() }],
+		shares: without(mine.shares, id) ?? null,
+		borrows: without(mine.borrows, id),
+	});
+};
+
+const putShare = async (id, terms) => {
+	const vault = pack(await vaultNow());
+	await api("PUT", `shares/${id}`, { vault, ...terms }).catch((error) => {
+		throw error.status === 400 ? fail(error.message) : error;
+	});
+	await load();
+};
+
+const termsNow = (priced) => ({
+	cap: priced === "free" ? null : amountIn(cap, limits, 100),
+	price: priceIn(price, priced),
+});
+
+const keep = async ({ id, name, pair, covers, priced }) => {
+	const used = pair ? [one, two] : [one];
+	const given = used.map(({ value }) => value.trim());
+	const share = find(mine.shares, id);
+	const typed = !find(mine.keys, id) || given.some(Boolean);
+	if (typed) given.forEach(checkKey);
+	const terms = lend.checked ? termsNow(priced) : undefined;
+	if (terms && !share && !agree.checked)
+		throw fail("Tick the box first", fields.indexOf(boxOf(agree)));
+	const isSame = (now) =>
+		now && !now.refused && now.cap === terms.cap && now.price === terms.price;
 	try {
-		await Promise.all([api("PUT", `keys/${holder}`, { sealed }), ...scrambled]);
+		if (typed) await putKey(id, used, given);
+		const now = find(mine.shares, id);
+		if (terms && !isSame(now)) await putShare(id, terms);
+		else if (!terms && now) {
+			await api("DELETE", `shares/${id}`);
+			await change({ shares: without(mine.shares, id) });
+		}
 	} catch (error) {
 		for (const [index, input] of used.entries()) {
 			input.type = "password";
@@ -65,88 +231,113 @@ const open = startDialog("giving", async () => {
 		}
 		throw error;
 	}
-	const others = mine.keys.filter(({ service }) => service !== holder);
-	await change({ keys: [...others, { service: holder, added: Date.now() }] });
+	if (typed && terms) return `${name} key added, and others can use it`;
+	if (typed)
+		return `${name} key added${covers ? `. It works for ${covers} APIs` : ""}`;
+	if (terms && !share) return `Others can use your ${name} key now`;
+	if (share && !terms) return `Only you can use your ${name} key now`;
+	return terms && !isSame(share) ? `${name} key saved` : undefined;
+};
+
+const open = startDialog("giving", async () => {
+	const after = then;
+	const said = await (whose.value === "theirs" ? borrow(asked) : keep(asked));
 	after?.();
-	flash(item);
-	const added = `${from} key added`;
-	if (!mine.tokens.length)
-		toast(`${added}. You need a ${brand} key too.`, makeOne);
-	else
-		toast(
-			Number(covers) > 1 ? `${added}. It works for ${covers} APIs.` : added,
-		);
+	flash(lit ?? document.querySelector(`[data-id="key ${asked.id}"]`));
+	if (!said) return;
+	if (mine.tokens.length) toast(said);
+	else toast(`${said}. You need a ${brand} key too.`, makeOne);
 });
 
-at("ungive").onclick = () => {
-	const { holder, from, name, key: needs } = asked.dataset;
+remove.onclick = () => {
+	const { id, name, required } = asked;
+	if (whose.value === "theirs")
+		return busy(remove, async () => {
+			await api("DELETE", `borrows/${id}`);
+			await change({ borrows: without(mine.borrows, id) });
+			dialog.close();
+			toast(`You stopped using someone else's ${name} key`);
+		});
 	dialog.close();
 	sure(
-		`Remove your ${from} key?`,
-		needs === "optional"
-			? `${name} still works, with a lower limit.`
-			: `${name} won't work without it.`,
+		`Remove your ${name} key?`,
+		[
+			required
+				? "Calls that need it stop working."
+				: "Calls get a lower limit.",
+			find(mine.shares, id) && "Others can't use it anymore.",
+		]
+			.filter(Boolean)
+			.join(" "),
 		"Remove",
 		async () => {
-			await api("DELETE", `keys/${holder}`);
+			await api("DELETE", `keys/${id}`);
 			await change({
-				keys: mine.keys.filter(({ service }) => service !== holder),
+				keys: without(mine.keys, id),
+				shares: without(mine.shares, id) ?? null,
 			});
-			toast(`${from} key removed`);
+			toast(`${name} key removed`);
 		},
 	);
 };
 
+for (const input of [lend, ...whose])
+	input.addEventListener("change", () => resize(dialog, show));
+
 export const needsKey = (item) =>
 	item.dataset.key === "required" && !item.matches(".has");
 
-export const give = (item, { held = "", after, already } = {}) => {
+export const give = (id, { item, held = "", after, already } = {}) => {
 	if (!key)
 		return enter(undefined, () =>
-			held || !item.matches(".has") ? give(item, { held, after }) : already?.(),
+			held || !isReady(id) ? give(id, { item, held, after }) : already?.(),
 		);
-	asked = item;
+	asked = holderOf(id);
 	then = after;
-	const { from, get, pair, covers, holder, key: needs } = item.dataset;
-	const has = mine.keys.find(({ service }) => service === holder);
+	lit = item;
+	const { name, icon, get, pair, priced } = asked;
+	const own = find(mine.keys, id);
+	const share = find(mine.shares, id);
+	const borrowed = find(mine.borrows, id);
 	const names = pair?.split("|") ?? ["API key"];
-	const [picture, copy] = [item, dialog].map((one) =>
-		one.querySelector(".icon"),
-	);
+	const plain = (micros) => fine(micros).slice(1);
 	open();
-	at("giving-title").textContent = has
-		? `Your ${from} key`
-		: `Add your ${from} key`;
-	dialog.querySelector(".about p").textContent =
-		needs === "optional"
-			? "Optional, for a higher limit"
-			: Number(covers) > 1
-				? `It works for ${covers} APIs`
-				: "Your browser encrypts it";
-	copy.src = picture.src;
-	first.querySelector("b").textContent = names[0];
-	at("getting").href = get;
-	at("getting").textContent = `Get one from ${from}`;
-	second.hidden = !pair;
-	second.querySelector("b").textContent = names[1] ?? "";
-	at("ungive").hidden = !has;
-	const [one, ...two] = pair ? held.split(":") : [held];
-	for (const [index, value] of [one, two.join(":")].entries()) {
-		inputs[index].type = "password";
-		inputs[index].value = value;
+	whose.value = borrowed && !held ? "theirs" : "mine";
+	part(".icon").src = item?.querySelector(".icon").src ?? `/logos/${icon}.webp`;
+	boxOf(one).querySelector("b").textContent = names[0];
+	boxOf(two).querySelector("b").textContent = names[1] ?? "";
+	boxOf(two).hidden = !pair;
+	part(".get a").href = get;
+	part(".get a").textContent = `Get one from ${name}`;
+	const [start, ...rest] = pair ? held.split(":") : [held];
+	for (const [input, value] of [
+		[one, start],
+		[two, rest.join(":")],
+	]) {
+		input.type = "password";
+		input.value = value;
 	}
-	inputs[0].placeholder = has
-		? `Added ${day(has.added)}. Paste a new one`
+	one.placeholder = own
+		? `Added ${day(own.added)}. Paste a new one`
 		: "Paste it here";
+	lend.checked = Boolean(share);
+	const usual = priced === "dollar" ? 1000000 : undefined;
+	const low = find(mine.offered, id)?.price;
+	const ask = share?.price ?? low ?? find(mine.wanted, id)?.most ?? usual;
+	const pay = borrowed?.most ?? low ?? usual;
+	if (ask) price.value = plain(ask);
+	if (pay) most.value = plain(pay);
+	if (share?.cap) cap.value = short(share.cap).slice(1);
+	show();
 };
 
 export const drawKeys = (items) => {
-	const held = new Set(mine.keys.map(({ service }) => service));
 	for (const item of items) {
 		const { holder, name } = item.dataset;
 		if (!holder) continue;
-		item.classList.toggle("has", held.has(holder));
-		const label = held.has(holder) ? "Edit key" : "Add key";
+		const ready = isReady(holder);
+		item.classList.toggle("has", ready);
+		const label = ready ? "Edit key" : "Add key";
 		for (const button of all(".give", item)) {
 			setLabel(button, label);
 			button.ariaLabel = `${label} for ${name}`;

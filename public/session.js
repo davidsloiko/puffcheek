@@ -18,7 +18,9 @@ const nothing = {
 	marks: [],
 	calls: [],
 	shares: null,
-	borrows: false,
+	borrows: [],
+	offered: [],
+	wanted: [],
 	credits: null,
 };
 
@@ -30,7 +32,7 @@ let parts = key ? readKey(key) : undefined;
 const markOf = (login) => login.slice(-12);
 try {
 	const kept = JSON.parse(sessionStorage.getItem("mine"));
-	if (key && kept?.of === markOf(key) && kept.calls) {
+	if (key && kept?.of === markOf(key) && kept.wanted) {
 		mine = kept;
 		known = true;
 	}
