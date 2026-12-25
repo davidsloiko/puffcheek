@@ -9,7 +9,7 @@ import {
 	queryOf,
 	risks,
 } from "./apis.ts";
-import { glyph } from "./icons.ts";
+import { emblem, glyph } from "./icons.ts";
 import { freePerDay } from "./shares.ts";
 import { compared, email, name, repository, site, viaOf } from "./site.ts";
 import {
@@ -27,6 +27,8 @@ import {
 	row,
 	saving,
 	segments,
+	setupButton,
+	toggle,
 } from "./ui.ts";
 
 const find = (ids: string[]) =>
@@ -125,7 +127,7 @@ const hero = () => `<section class="hero">
 <div class="wall">${wall()}</div>
 <h1>${apis.length} APIs.<br>One key.</h1>
 <p>${open} work right away. For the rest, add your own API keys. They stay encrypted.</p>
-<div class="actions">${button("main out", "Get a key", { address: "/new", picture: glyph("key"), more: ' data-enter="new"' })}${button("main in", "See the APIs", { address: "#apis", picture: glyph("all") })}${button("outline", "For AI agents", { address: "/llms.txt", picture: glyph("AI") })}</div>
+<div class="actions">${setupButton}${button("outline", "See the APIs", { address: "#apis", picture: glyph("all") })}</div>
 </section>`;
 
 const via = viaOf(site).replace("https://", "");
@@ -162,11 +164,14 @@ const flow = (title: string, about: string) => `<div class="flow">
 
 const intro = `<section class="column out">${flow("<h2>Call every API the same way</h2>", "Put our address in front of the API's. We add the API key to your request and return the answer.")}</section>
 <section class="column safe out">
-<div><h2>Your API keys are encrypted</h2><p>Your browser encrypts them before they're sent. We decrypt one only while a request needs it.</p>${link("How it works", "/how")}</div>
-<div><h2>The code is open source</h2><p>After every release, GitHub checks that this site runs the published code.</p>${link("See the checks", "/how#check")}</div>
+<div><h2>Your API keys are encrypted</h2><p>Your browser encrypts them before they're sent. We decrypt one only while a request needs it.</p></div>
+<div><h2>The code is open source</h2><p>After every release, <a class="link" href="/how#check">GitHub checks</a> that this site runs the published code.</p></div>
 </section>`;
 
-const all = button("outline", "See all APIs", { more: " data-all" });
+const all = button("outline", "See all APIs", {
+	picture: glyph("all"),
+	more: " data-all",
+});
 
 const own = (id: string) => (id === "stars" || id === "keys" ? "in" : "");
 
@@ -196,7 +201,7 @@ ${sorted.map((api, index) => row(api, index < 12)).join("\n")}
 </section>
 <template id="empty-stars">${empty("No favorites yet", "Star an API to keep it here.", all)}</template>
 <template id="empty-keys">${empty("No API keys yet", "The API keys you add appear here.", all)}</template>
-<template id="empty-search">${empty("", "Try another word, or ask us to add it.", button("outline", "Suggest an API", { address: `${repository}/issues/new?title=Add+an+API:+` }))}</template>`;
+<template id="empty-search">${empty("", "Try another word, or ask us to add it.", button("outline", "Suggest an API", { address: `${repository}/issues/new?title=Add+an+API:+`, picture: glyph("plus") }))}</template>`;
 };
 
 const about = (holder: Holder) => {
@@ -244,7 +249,7 @@ ${labelled("API key", 'type="password" name="one" placeholder="Paste it here"')}
 ${labelled("Secret", 'type="password" name="two" placeholder="Paste it here"', { more: " hidden" })}
 <p class="hint get">No key yet? <a class="link" target="_blank" rel="noreferrer"></a></p>
 <div class="lending shared">
-<div class="turns"><label for="lend">Let others use it</label>${info("lend", "letting others use your key", "Other people's calls go through your key and use up your plan. They never see the key. You earn credits for what they use, up to $0.50 a call, and calls stop at your limit. The cheapest key is used first. Not sure what to ask? Divide what you pay by the credits you get. Our server can open this key by itself, so it also works while you're away.")}<span class="switch"><input type="checkbox" role="switch" id="lend" name="lend"></span></div>
+${toggle("lend", "Let others use it", "Other people's calls go through your key and use up your plan. They never see the key. You earn credits for what they use, up to $0.50 a call, and calls stop at your limit. The cheapest key is used first. Not sure what to ask? Divide what you pay by the credits you get. Our server can open this key by itself, so it also works while you're away.")}
 <div class="lent" hidden>
 <div class="pair">${amount("Price", "price")}${amount("Monthly limit", "cap", "10")}</div>
 <p class="hint going"></p>
@@ -302,7 +307,7 @@ export const accountPage = () =>
 		title: `Account - ${name}`,
 		about: "Your keys, your credits and how you log in.",
 		here: "/account",
-		body: `<div class="door in" id="failed" hidden>${empty("Your account didn't load", " ", button("main", "Try again"))}</div>
+		body: `<div class="door in" id="failed" hidden>${empty("Your account didn't load", " ", button("main", "Try again", { picture: glyph("replace") }))}</div>
 <div class="column page in" id="account">
 <div class="top"><h1>Account</h1>${button("outline small", "Log out", { picture: glyph("leave"), more: ' id="leave"' })}</div>
 <section id="tokens">
@@ -345,8 +350,8 @@ ${giving}
 const code = (path: string) =>
 	link(path.replace("public/", ""), `${repository}/blob/main/${path}`);
 
-const outside = (label: string, address: string) =>
-	button("outline small", label, { address });
+const outside = (label: string, address: string, picture: string) =>
+	button("outline small", label, { address, picture });
 
 const facts = (
 	title: string,
@@ -407,14 +412,18 @@ ${facts(
 		{
 			name: "Read the code",
 			about: "It's public, and it doesn't depend on any packages.",
-			end: outside("Source", repository),
+			end: outside("Source", repository, emblem("github")),
 		},
 		...(compared
 			? [
 					{
 						name: "Compare it with this site",
 						about: "GitHub does that after every release.",
-						end: outside("Results", `${repository}/actions/workflows/live.yml`),
+						end: outside(
+							"Results",
+							`${repository}/actions/workflows/live.yml`,
+							glyph("check"),
+						),
 					},
 				]
 			: []),
@@ -424,12 +433,17 @@ ${facts(
 			end: outside(
 				"Deploy",
 				`https://deploy.workers.cloudflare.com/?url=${repository}`,
+				glyph("copy"),
 			),
 		},
 		{
 			name: "Report a vulnerability",
 			about: "Please report it privately, so we can fix it first.",
-			end: outside("Report", `${repository}/security/advisories/new`),
+			end: outside(
+				"Report",
+				`${repository}/security/advisories/new`,
+				glyph("pencil"),
+			),
 		},
 	],
 	"check",
@@ -522,5 +536,5 @@ export const missingPage = () =>
 	layout({
 		title: `Not found - ${name}`,
 		about: "This page doesn't exist.",
-		body: `<div class="door">${empty("Page not found", "This page doesn't exist.", button("main", "Go to the home page", { address: "/" }), "h1")}</div>`,
+		body: `<div class="door">${empty("Page not found", "This page doesn't exist.", button("main", "See all APIs", { address: "/#apis", picture: glyph("all") }), "h1")}</div>`,
 	});

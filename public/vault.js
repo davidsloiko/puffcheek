@@ -84,6 +84,11 @@ export const sealVault = (lock, vault) => seal(lock, "vault", vault);
 
 export const openVault = (lock, stored) => open(lock, "vault", stored);
 
+export const sealClaim = (lock, key) => seal(lock, "claim", bytes(key));
+
+export const openClaim = async (lock, stored) =>
+	new TextDecoder().decode(await open(lock, "claim", stored));
+
 export const sealText = async (vault, label, text) =>
 	seal(await lockOf(vault), label, bytes(text));
 

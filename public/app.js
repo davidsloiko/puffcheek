@@ -2,6 +2,7 @@ import { complain, goTo, toastWaiting } from "./motion.js";
 import { draw, key, known, load } from "./session.js";
 import "./entry.js";
 import "./info.js";
+import "./menu.js";
 import { arriveAtDoor } from "./entry.js";
 import { all, at, reason, root } from "./tools.js";
 

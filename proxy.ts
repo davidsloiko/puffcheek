@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { type Api, apis, holderOf, queryOf } from "./apis.ts";
+import { type Api, apis, holderOf, onlyReads, queryOf } from "./apis.ts";
 import { borrow, missingKey } from "./borrow.ts";
 import { noteCall } from "./calls.ts";
 import {
@@ -110,9 +110,10 @@ const unlock = async (env: Environment, api: Api, token: string) => {
 		sealed: string | null;
 		borrows: string | null;
 		most: number;
+		changes: number;
 	}>(
 		env,
-		"SELECT tokens.account, tokens.vault, keys.sealed, borrows.service AS borrows, borrows.most FROM tokens LEFT JOIN keys ON keys.account = tokens.account AND keys.service = ?1 LEFT JOIN borrows ON borrows.account = tokens.account AND borrows.service = ?1 WHERE tokens.id = ?2",
+		"SELECT tokens.account, tokens.vault, keys.sealed, borrows.service AS borrows, borrows.most, tokens.changes FROM tokens LEFT JOIN keys ON keys.account = tokens.account AND keys.service = ?1 LEFT JOIN borrows ON borrows.account = tokens.account AND borrows.service = ?1 WHERE tokens.id = ?2",
 		service,
 		id,
 	);
@@ -130,6 +131,7 @@ const unlock = async (env: Environment, api: Api, token: string) => {
 		key,
 		borrows: canShare(env) && Boolean(holder.borrows),
 		most: holder.most,
+		changes: Boolean(holder.changes),
 	};
 };
 
@@ -260,6 +262,15 @@ export const call = async (
 		body: request.body,
 	};
 	const own = holder && usesKey ? holder.key : undefined;
+	const careful = own && !holder?.changes;
+	if (careful)
+		for (const header of [...headers.keys()])
+			if (/^x-(http-)?method/.test(header)) headers.delete(header);
+	if (careful && !onlyReads(api, `${request.method} ${host}${path}`))
+		return problem(
+			403,
+			`This key can only read from ${api.name}. To let it change things there, edit the key at ${site}/account.`,
+		);
 	const borrowing =
 		needsKey && !own && holder?.borrows
 			? borrow(env, holder, sent)
@@ -277,7 +288,8 @@ export const call = async (
 
 	const answer = lent?.answer ?? (await send(sent, own || undefined));
 	const { status } = answer.response;
-	if (holder) context.waitUntil(noteCall(env, api.id, status, holder));
+	if (holder)
+		context.waitUntil(noteCall(env, api.id, status, holder, lent?.micros ?? 0));
 	const plain = request.headers.get("sec-fetch-mode") === "navigate";
 	return passBack(answer, api, url, token, plain);
 };

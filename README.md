@@ -80,37 +80,39 @@ There are no packages to look through, only these files:
 
 | File | Lines | What it does |
 | --- | --: | --- |
-| [public/vault.js](public/vault.js) | 97 | Makes keys, and encrypts API keys with them. Your browser and the server run this same file |
-| [account.ts](account.ts) | 362 | Stores and removes what's in an account |
-| [proxy.ts](proxy.ts) | 283 | Adds the real key to a call and passes it on |
-| [worker.ts](worker.ts) | 182 | Decides what each address does |
-| [billing.ts](billing.ts) | 375 | Credits, through Stripe. Off unless you set STRIPE_KEY |
+| [public/vault.js](public/vault.js) | 102 | Makes keys, and encrypts API keys with them. Your browser and the server run this same file |
+| [account.ts](account.ts) | 381 | Stores and removes what's in an account |
+| [proxy.ts](proxy.ts) | 295 | Adds the real key to a call and passes it on |
+| [worker.ts](worker.ts) | 188 | Decides what each address does |
+| [billing.ts](billing.ts) | 383 | Credits, through Stripe. Off unless you set STRIPE_KEY |
 | [public/fee.js](public/fee.js) | 5 | What a top-up costs, the same in your browser and on the server |
 | [public/passkey.js](public/passkey.js) | 93 | Turns a passkey into the secret that logs you in |
 | [send.ts](send.ts) | 107 | Puts the key where the API reads it, and sends the call |
-| [borrow.ts](borrow.ts) | 250 | Makes a call with someone else's key, and works out its cost |
+| [borrow.ts](borrow.ts) | 241 | Makes a call with someone else's key, and works out its cost |
 | [shares.ts](shares.ts) | 223 | API keys that others can use. Off unless you set STRIPE_KEY and SHARE_KEY |
-| [calls.ts](calls.ts) | 27 | Remembers calls, and forgets them after 30 days |
-| [apis.ts](apis.ts) | 2820 | The list of APIs |
-| [guide.ts](guide.ts) | 59 | What agents read |
-| [pages.ts](pages.ts) | 526 | The website |
-| [ui.ts](ui.ts) | 232 | The parts its pages share |
-| [icons.ts](icons.ts) | 122 | The icons |
+| [calls.ts](calls.ts) | 30 | Remembers calls, and forgets them after 30 days |
+| [apis.ts](apis.ts) | 2857 | The list of APIs |
+| [guide.ts](guide.ts) | 102 | What agents read |
+| [agents.ts](agents.ts) | 71 | What a key can ask about itself, and links that hand it over |
+| [pages.ts](pages.ts) | 540 | The website |
+| [ui.ts](ui.ts) | 235 | The parts its pages share |
+| [icons.ts](icons.ts) | 125 | The icons |
 | [art.ts](art.ts) | 42 | The logo |
-| [public/app.js](public/app.js) | 95 | Starts the website in your browser |
+| [public/app.js](public/app.js) | 96 | Starts the website in your browser |
 | [public/session.js](public/session.js) | 200 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
-| [public/list.js](public/list.js) | 336 | The list of APIs: search, categories and opening them |
+| [public/list.js](public/list.js) | 342 | The list of APIs: search, categories and opening them |
 | [public/calls.js](public/calls.js) | 194 | Edits an example call, sends it and shows the answer |
-| [public/keys.js](public/keys.js) | 346 | Adds and removes your API keys |
+| [public/keys.js](public/keys.js) | 349 | Adds and removes your API keys |
 | [public/marks.js](public/marks.js) | 122 | Notes and favorites |
-| [public/account.js](public/account.js) | 328 | The account page |
-| [public/agents.js](public/agents.js) | 105 | Makes, shows and changes Puffcheek keys |
+| [public/account.js](public/account.js) | 330 | The account page |
+| [public/agents.js](public/agents.js) | 145 | Makes, shows and changes Puffcheek keys |
 | [public/dialogs.js](public/dialogs.js) | 194 | Windows, forms and copying |
-| [public/back.js](public/back.js) | 42 | Makes the back button close a popup first |
+| [public/back.js](public/back.js) | 54 | Makes the back button close a popup first |
 | [public/motion.js](public/motion.js) | 141 | Everything that moves |
 | [public/fold.js](public/fold.js) | 89 | Opens and closes APIs and answers in the list |
-| [public/info.js](public/info.js) | 41 | The small cards that explain things |
+| [public/info.js](public/info.js) | 32 | The small cards that explain things |
+| [public/menu.js](public/menu.js) | 26 | The menu next to a button |
 | [public/tools.js](public/tools.js) | 107 | Dates, amounts and other small helpers |
 | [public/head.js](public/head.js) | 22 | Runs first, so nothing jumps while a page loads |
 | [live.ts](live.ts) | 84 | Compares this code with what's running |

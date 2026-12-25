@@ -46,6 +46,7 @@ export type Api = {
 	holder?: string;
 	pair?: [string, string];
 	risk?: keyof typeof risks;
+	reads?: string[];
 	lend?: Lend;
 } & (
 	| { key?: undefined; getKey?: undefined }
@@ -1446,6 +1447,13 @@ export const apis: Api[] = [
 		key: "required",
 		getKey: "https://porkbun.com/account/api",
 		risk: "changes",
+		reads: [
+			"* api.porkbun.com/api/json/v3/ping",
+			"* api.porkbun.com/api/json/v3/pricing/get",
+			"* api.porkbun.com/api/json/v3/domain/listAll",
+			"* api.porkbun.com/api/json/v3/domain/getNs/*",
+			"* api.porkbun.com/api/json/v3/dns/retrieve*",
+		],
 		pair: ["API key", "Secret key"],
 		call: "api.porkbun.com/api/json/v3/ping",
 		header: "X-API-Key: $KEY",
@@ -2571,6 +2579,11 @@ export const apis: Api[] = [
 		second: "Notion-Version: 2022-06-28",
 		call: "api.notion.com/v1/users/me",
 		risk: "changes",
+		reads: [
+			"GET api.notion.com/*",
+			"POST api.notion.com/v1/search",
+			"POST api.notion.com/v1/databases/*/query",
+		],
 		ask: ["What's in our roadmap?"],
 	},
 	{
@@ -2600,6 +2613,14 @@ export const apis: Api[] = [
 		header: "Authorization: Bearer $KEY",
 		call: "slack.com/api/auth.test",
 		risk: "changes",
+		reads: [
+			"GET slack.com/api/*.list",
+			"GET slack.com/api/*.history",
+			"GET slack.com/api/*.info",
+			"GET slack.com/api/*.replies",
+			"GET slack.com/api/*.test",
+			"GET slack.com/api/*.members",
+		],
 		ask: ["What did I miss in this channel?"],
 	},
 	{
@@ -2629,6 +2650,10 @@ export const apis: Api[] = [
 		header: "Authorization: Bearer $KEY",
 		call: "api.hubapi.com/crm/v3/objects/contacts?limit=1",
 		risk: "changes",
+		reads: [
+			"GET api.hubapi.com/*",
+			"POST api.hubapi.com/crm/v3/objects/*/search",
+		],
 		ask: ["Which deals are closing soon?"],
 	},
 	{
@@ -2758,7 +2783,7 @@ export const apis: Api[] = [
 	{
 		id: "x",
 		name: "X",
-		about: "Posts and the people behind",
+		about: "Posts and profiles",
 		category: "Media",
 		hosts: ["api.x.com/2/"],
 		docs: "https://docs.x.com/x-api/introduction",
@@ -2812,6 +2837,18 @@ export const holders = [
 });
 
 export type Holder = (typeof holders)[number];
+
+export const fits = (calls: string[], address: string) =>
+	calls.some((call) => {
+		const parts = call
+			.split("*")
+			.map((part) => part.replace(/[.?/]/g, (sign) => `\\${sign}`));
+		return new RegExp(`^${parts.join("[\\w/.-]*")}$`).test(address);
+	});
+
+export const onlyReads = (api: Api, address: string) =>
+	api.risk !== "changes" ||
+	(api.reads ? fits(api.reads, address) : /^(GET|HEAD) /.test(address));
 
 export const lentCalls = (api: Api) =>
 	api.lend?.calls ?? [`${api.body ? "POST" : "GET"} ${api.call.split("?")[0]}`];

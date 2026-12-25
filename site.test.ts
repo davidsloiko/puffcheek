@@ -11,6 +11,7 @@ import {
 	openVault,
 	pack,
 	readKey,
+	sealClaim,
 	sealKey,
 	sealText,
 	sealVault,
@@ -94,7 +95,7 @@ const start = async () => {
 		vault,
 		manage,
 		read: async () => (await manage("GET", "account")).json(),
-		hire: async (cap?: number) => {
+		hire: async (cap?: number, changes = false) => {
 			const token = makeKey("key");
 			const agent = await readKey(token);
 			await manage("POST", "tokens", {
@@ -102,6 +103,7 @@ const start = async () => {
 				vault: await sealVault(agent.lock, vault),
 				sealed: await sealText(vault, "agent key", token),
 				cap,
+				changes,
 			});
 			return { token, id: agent.id };
 		},
@@ -169,7 +171,7 @@ test("an agent key works in the place the API's docs name, too", async () => {
 
 test("an agent can't have the real key put anywhere else", async () => {
 	const { add, hire } = await start();
-	const { token } = await hire();
+	const { token } = await hire(undefined, true);
 	await add("fred");
 	await add("jina");
 	await add("github");
@@ -981,7 +983,7 @@ test("the cheapest key goes first, and never above what the caller agreed to", a
 	await other.add("serper", "the-cheaper-key-1");
 	expect((await other.lend("serper", 2000, 4000)).status).toBe(204);
 	expect((await borrower.read()).offered).toEqual([
-		{ service: "serper", price: 4000 },
+		{ service: "serper", price: 4000, keys: 2 },
 	]);
 	expect((await allow("serper")).status).toBe(400);
 	await allow("serper", 5000);
@@ -1268,9 +1270,11 @@ test("your own key comes first, and never your own shared key", async () => {
 	expect((await call()).status).toBe(200);
 	expect(sent.at(-1)?.url).toInclude(encodeURIComponent(real));
 	expect((await borrower.read()).offered).toEqual([
-		{ service: "fred", price: 0 },
+		{ service: "fred", price: 0, keys: 1 },
 	]);
-	expect((await lender.read()).offered).toEqual([{ service: "eia", price: 0 }]);
+	expect((await lender.read()).offered).toEqual([
+		{ service: "eia", price: 0, keys: 1 },
+	]);
 });
 
 test("a shared key that stops working is skipped, and a busy one is kept", async () => {
@@ -1489,9 +1493,13 @@ test("a button that loses its words on a phone keeps an icon and a name", async 
 
 test("agents get the guide, people get the site", async () => {
 	const guide = await (await ask(`${site}/llms.txt`)).text();
-	for (const { name, docs } of apis) {
-		expect(guide).toInclude(name);
-		expect(guide).toInclude(docs);
+	expect(guide.length).toBeLessThan(13_000);
+	for (const { id, name, docs, call } of apis) {
+		expect(guide).toInclude(`/${id}: ${name}. `);
+		const manual = await (await ask(`${site}/${id}`)).text();
+		expect(manual).toInclude(docs);
+		expect(manual).toInclude(call.split("?")[0] ?? "");
+		expect(manual).not.toInclude("$KEY");
 	}
 	expect(guide).not.toInclude("$KEY");
 	expect(await (await ask(`${site}/`)).text()).toBe(guide);
@@ -1506,7 +1514,9 @@ test("agents get the guide, people get the site", async () => {
 
 test("addresses that moved still lead somewhere", async () => {
 	const lead = async (path: string) =>
-		(await ask(site + path)).headers.get("location");
+		(await ask(site + path, { headers: { Accept: "text/html" } })).headers.get(
+			"location",
+		);
 	expect(await lead("/security")).toBe(`${site}/how`);
 	expect(await lead("/credits?paid")).toBe(`${site}/account?paid`);
 	expect(await lead("/fred")).toBe(`${site}/#fred`);
@@ -1526,4 +1536,122 @@ test("a body that's far too big is refused", async () => {
 		expect(status).toBe(413);
 	}
 	expect(sent).toEqual([]);
+});
+
+test("a claim link hands a key over once, and the database can't open it", async () => {
+	const { hire, manage } = await start();
+	const { token, id } = await hire();
+	const claim = makeKey("claim");
+	const { id: hidden, lock } = await readKey(claim);
+	const sealed = await sealClaim(lock, token);
+	const offer = (as = manage) =>
+		as("POST", "claims", { id: hidden, token: id, sealed });
+	expect((await offer((await start()).manage)).status).toBe(400);
+	expect((await offer()).status).toBe(201);
+	const stored = JSON.stringify(sqlite.query("SELECT * FROM claims").all());
+	expect(stored).not.toInclude(token);
+	expect(stored).not.toInclude(claim.slice(-43));
+	const link = `${site}/claim/${claim.slice(-43)}`;
+	const looked = await ask(link);
+	expect(looked.status).toBe(405);
+	const said = await looked.text();
+	expect(said).toInclude(`curl -fsS -X POST ${link} >> .env`);
+	expect(said).not.toInclude("puffcheek_key_");
+	const given = await ask(link, { method: "POST" });
+	expect(await given.text()).toBe(`PUFFCHEEK_KEY=${token}\n`);
+	expect(given.headers.get("cache-control")).toBe("no-store");
+	expect((await ask(link, { method: "POST" })).status).toBe(410);
+	await offer();
+	sqlite.exec("UPDATE claims SET until = 1");
+	expect((await ask(link, { method: "POST" })).status).toBe(410);
+	await worker.scheduled(undefined, env);
+	expect(sqlite.query("SELECT * FROM claims").all()).toEqual([]);
+	await offer();
+	await manage("DELETE", `tokens/${id}`);
+	expect((await ask(link, { method: "POST" })).status).toBe(410);
+});
+
+test("a key can ask what it may do, and nothing about the account", async () => {
+	const { share, borrower, allow, search } = await sharing();
+	reply = () => new Response("{}", { status: 400 });
+	await share(real, "exa", 2000);
+	await allow("exa");
+	await borrower.add("socrata");
+	reply = costs(0.5);
+	await search();
+	const { token } = await borrower.hire(300, true);
+	const about = async (key: string) =>
+		(await ask(`${site}/api/key`, bearer(key))).json();
+	expect(await about(token)).toEqual({
+		apis_with_a_key: apis
+			.filter((api) => ["socrata", "exa"].includes(holderOf(api)))
+			.map(({ id }) => id),
+		can_change_things: true,
+		dollars_left: 3,
+		settings: `${site}/account`,
+	});
+	sqlite.exec("UPDATE tokens SET cap = NULL");
+	expect((await about(token)).dollars_left).toBe(9.5);
+	for (const wrong of ["", borrower.key, makeKey("key")])
+		expect((await ask(`${site}/api/key`, bearer(wrong))).status).toBe(401);
+});
+
+test("a key only changes things when its owner said so", async () => {
+	const { add, hire, manage, read } = await start();
+	const { token, id } = await hire();
+	for (const service of ["github", "slack", "notion", "openai", "porkbun"])
+		await add(service, "the-key-1:the-key-2");
+	const attempt = (method: string, address: string) =>
+		ask(`${via}/${address}`, {
+			method,
+			...bearer(token, { "X-HTTP-Method-Override": "DELETE" }),
+		});
+	const reading = [
+		["GET", "api.github.com/user"],
+		["GET", "slack.com/api/conversations.history?channel=a"],
+		["POST", "api.notion.com/v1/search"],
+		["POST", "api.porkbun.com/api/json/v3/dns/retrieve/a.com"],
+		["POST", "api.openai.com/v1/responses"],
+	] as const;
+	const changing = [
+		["POST", "api.github.com/gists"],
+		["DELETE", "api.github.com/repos/a/b"],
+		["GET", "slack.com/api/chat.postMessage?text=hi"],
+		["POST", "api.notion.com/v1/pages"],
+		["GET", "api.porkbun.com/api/json/v3/dns/delete/a.com/1"],
+	] as const;
+	for (const [method, address] of reading)
+		expect([address, (await attempt(method, address)).status]).toEqual([
+			address,
+			200,
+		]);
+	expect(sent[0]?.headers.has("x-http-method-override")).toBeFalse();
+	sent = [];
+	for (const [method, address] of changing) {
+		const refused = await attempt(method, address);
+		expect([address, refused.status]).toEqual([address, 403]);
+		expect(await refused.text()).toInclude("can only read from");
+	}
+	expect(sent).toEqual([]);
+	const { sealed } = (await read()).tokens[0];
+	await manage("PUT", `tokens/${id}`, { sealed, cap: null, changes: true });
+	expect((await read()).tokens[0].changes).toBe(1);
+	for (const [method, address] of changing)
+		expect((await attempt(method, address)).status).toBe(200);
+});
+
+test("every button on a page has an icon, and none that ends a window does", async () => {
+	for (const path of ["/", "/account", "/how", "/nothing-here"]) {
+		const page = await (
+			await ask(site + path, { headers: { Accept: "text/html" } })
+		).text();
+		const buttons = (html: string) =>
+			html.match(/<(a|button)[^>]*class="button .*?<\/\1>/gs) ?? [];
+		const ends = page.match(/<div class="choices">.*?<\/div>/gs) ?? [];
+		for (const button of ends.flatMap(buttons))
+			expect(button).not.toInclude("<svg");
+		const open = page.replaceAll(/<dialog.*?<\/dialog>/gs, "");
+		for (const button of buttons(open)) expect(button).toInclude("<svg");
+		expect(buttons(open).length).toBeGreaterThan(3);
+	}
 });

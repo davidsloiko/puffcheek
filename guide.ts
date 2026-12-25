@@ -1,50 +1,70 @@
-import { type Api, apis, categories, exampleOf } from "./apis.ts";
+import {
+	type Api,
+	apis,
+	categories,
+	exampleOf,
+	lentCalls,
+	risks,
+} from "./apis.ts";
+import { costHeader } from "./borrow.ts";
 import { keyVariable, name, viaOf } from "./site.ts";
 
-const needs = { optional: " (key optional)", required: " (needs key)" };
+const signs = (api: Api) =>
+	[
+		api.key === "required" && "key",
+		api.risk === "costs" && "$",
+		api.risk === "changes" && "!",
+	]
+		.filter(Boolean)
+		.join(", ");
 
-const risks = { costs: " (costs money)", changes: " (can change things)" };
-
-const about = (api: Api) => {
-	const example = exampleOf(api);
-	const [host] = example.split("/");
-	const others = api.hosts.filter((other) => other.split("/")[0] !== host);
-	return [
-		`- ${api.name}${api.key ? needs[api.key] : ""}${api.risk ? risks[api.risk] : ""}: ${api.about}. Docs: ${api.docs}`,
-		`  ${api.body ? "POST" : "GET"} ${example}${api.body ? ` ${api.body}` : ""}${api.accept ? ` (Accept: ${api.accept})` : ""}`,
-		...(others.length ? [`  Also: ${others.join(", ")}`] : []),
-		...(api.note ? [`  ${api.note}`] : []),
-	].join("\n");
+const line = (api: Api) => {
+	const marks = signs(api);
+	return `- /${api.id}: ${api.name}. ${api.about}${marks && ` (${marks})`}`;
 };
+
+const curl = (api: Api, origin: string) =>
+	[
+		`curl "${viaOf(origin)}/${exampleOf(api)}"`,
+		api.key && `-H "Authorization: Bearer $${keyVariable}"`,
+		api.accept && `-H "Accept: ${api.accept}"`,
+		api.body && `-H "Content-Type: application/json" -d '${api.body}'`,
+	]
+		.filter(Boolean)
+		.join(" \\\n  ");
 
 export const guide = (origin: string) => `# ${name}
 
-${apis.length} APIs behind one address. Follow each API's own docs, with two changes:
+One address and one key for ${apis.length} APIs. The answers are each API's own, unchanged.
+
+## Make a call
+
+Write the call as the API's own docs say, with two changes:
 
 1. Put ${viaOf(origin)}/ in front of the host, in place of https://.
-2. Leave out the API's own key. Send the user's ${name} key instead, as "Authorization: Bearer".
+2. Send the ${name} key as "Authorization: Bearer", in place of the API's key.
 
-For example:
+${curl(apis.find(({ id }) => id === "fred") as Api, origin)}
 
-curl -H "Authorization: Bearer $${keyVariable}" "${viaOf(origin)}/api.stlouisfed.org/fred/series?series_id=GDP&file_type=json"
+Each API below has a page with its docs, hosts and a call that works, such as ${origin}/fred. Errors say what's wrong and where the user can fix it. The ${costHeader} header says what a call cost in dollars, if someone else's key was used.
 
-The answer is the API's own, unchanged.
+## Set up the key
 
-APIs that aren't marked "needs key" work without any key, so start with those right away.
+- Look for ${keyVariable} in the environment, or wherever the user keeps secrets.
+- If the user gave you a claim link, this saves the key without showing it. It works once. Pick the file they use for secrets:
 
-## The key
+curl -fsS -X POST "LINK" >> .env
 
-Look for a ${name} key in the ${keyVariable} environment variable, or wherever you keep secrets. It starts with "puffcheek_key_". If there isn't one and a call needs it, ask the user to make one at ${origin}/account and save it there.
+- ${origin}/api/key says which APIs it has a key for, what it may do, and what it can still spend. Send the key as "Authorization: Bearer".
+- Without a key, use the APIs that aren't marked "key", or send the user to ${origin}/new.
+- Never print the key, and never ask the user to paste a key to you. They add API keys at ${origin} themselves.
 
-The user adds their own API keys at ${origin}. Those stay hidden from you, and are filled in on the way through. Never ask the user to paste one to you, or anything that starts with "puffcheek_password_". If a call needs something from them, or their credits or a limit ran out, the error says what and where.
+## Ask first
 
-APIs marked "costs money" charge the user for calls. Ask before you make many of these.
+- $ costs the user money.
+- ! can change things in the user's own account. Sending, editing or deleting only works if the user allowed it for this key.
 
-APIs marked "can change things" act on the user's own accounts. Ask before any call that sends, edits, buys or deletes something.
-
-## The APIs
-
-Under each is a call that works, without the address in front.
+## APIs
 
 ${categories
 	.map(
@@ -52,8 +72,31 @@ ${categories
 
 ${apis
 	.filter((api) => api.category === category)
-	.map(about)
+	.map(line)
 	.join("\n")}`,
 	)
 	.join("\n\n")}
 `;
+
+export const manual = (api: Api, origin: string) => {
+	const facts = [
+		`Docs: ${api.docs}`,
+		`Hosts: ${api.hosts.join(", ")}`,
+		api.key === "required" &&
+			`Key: needed. The user adds it at ${origin}/#${api.id}`,
+		api.key === "optional" &&
+			`Key: optional, for a higher limit. The user adds it at ${origin}/#${api.id}`,
+		api.risk && risks[api.risk](api.name),
+		api.lend &&
+			`With someone else's key, only these calls work: ${lentCalls(api).join(", ")}`,
+		api.note,
+	].filter(Boolean);
+	return `# ${api.name}
+
+${api.about}.
+
+${facts.map((fact) => `- ${fact}`).join("\n")}
+
+${curl(api, origin)}
+`;
+};

@@ -116,7 +116,10 @@ const showTheirs = ({ id, priced, calls }) => {
 		: "It's free, if you let others use one of your keys too.";
 	part(".deal").textContent = [
 		!offer && "Nobody lends one yet. Your calls work as soon as someone does.",
-		isFree ? price : offer && `The lowest price now is ${fine(offer.price)}.`,
+		isFree
+			? price
+			: offer &&
+				`${offer.keys === 1 ? "One person lends" : `${offer.keys} people lend`} one. The lowest price is ${fine(offer.price)}.`,
 		"The key's owner may see your requests.",
 	]
 		.filter(Boolean)

@@ -54,6 +54,9 @@ const solids: Record<string, [on: string, off?: string]> = {
 		'<path d="M6 12.5h12l-1.3 7.7H7.3Z"/><path d="M5.5 9.5a2.5 2.5 0 0 1 2.3-3.7 3 3 0 0 1 4.7-1.7 3 3 0 0 1 4.3 2 2.2 2.2 0 0 1 1.7 3.4Z"/>',
 		'<path d="M4 11h16M10 13l.4 9M14 13l-.4 9" stroke-width="1.5"/>',
 	],
+	person: [
+		'<circle cx="12" cy="7.800" r="3.600"/><path d="M5 19.500c0-3.700 2.800-6 7-6s7 2.300 7 6Z"/>',
+	],
 	play: ['<path d="M8.5 6v12l9.5-6Z" stroke-width="3"/>'],
 	copy: [
 		'<rect x="9" y="9" width="11" height="11" rx="1.8"/><path d="M5 15.2A1.5 1.5 0 0 1 4 13.8V5.5A1.5 1.5 0 0 1 5.5 4h8.3a1.5 1.5 0 0 1 1.4 1" stroke-width="2.2" fill="none"/>',

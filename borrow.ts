@@ -1,4 +1,4 @@
-import { type Api, holderOf, holders, lentCalls } from "./apis.ts";
+import { type Api, fits, holderOf, holders, lentCalls } from "./apis.ts";
 import { hold, mostPerCall } from "./billing.ts";
 import { type Environment, problem } from "./environment.ts";
 import { type Sent, send, tryKey } from "./send.ts";
@@ -19,11 +19,12 @@ type Lend = NonNullable<Api["lend"]>;
 type Lent = {
 	refused?: Response;
 	answer?: Awaited<ReturnType<typeof send>>;
+	micros?: number;
 };
 
 const longest = 100_000;
 
-const costHeader = `${name}-Cost`;
+export const costHeader = `${name}-Cost`;
 
 const plainHeaders = (sent: Sent, names: string[]) => {
 	const headers = new Headers();
@@ -123,16 +124,8 @@ const costOf = (
 	return Math.round((said ?? Number(ok)) * price);
 };
 
-const isLent = (api: Api, address: string) =>
-	lentCalls(api).some((call) => {
-		const parts = call
-			.split("*")
-			.map((part) => part.replace(/[.?/]/g, (sign) => `\\${sign}`));
-		return new RegExp(`^${parts.join("[\\w/-]*")}$`).test(address);
-	});
-
 const unfit = ({ api, method, host, path }: Sent, body: string) => {
-	if (!isLent(api, `${method} ${host}${path}`))
+	if (!fits(lentCalls(api), `${method} ${host}${path}`))
 		return problem(
 			403,
 			`Someone else's ${api.name} key only works for ${lentCalls(api).join(", ")}. Add your own at ${site}/#${api.id}.`,
@@ -204,17 +197,15 @@ const borrowPaid = async (
 			console.error(`${api.name} didn't say what a call cost.`);
 			await lender.refuse();
 		} else if (response.ok) await lender.accept();
+		const paid = Math.min(micros ?? 0, mostPerCall);
 		const told = new Headers(response.headers);
-		told.set(
-			costHeader,
-			String(Math.min(micros ?? 0, mostPerCall) / 1_000_000),
-		);
+		told.set(costHeader, String(paid / 1_000_000));
 		const again = new Response(text || null, {
 			status,
 			statusText,
 			headers: told,
 		});
-		last = { answer: { ...rest, response: again } };
+		last = { answer: { ...rest, response: again }, micros: paid };
 		if (status !== 403) return last;
 	}
 	if (last) return last;

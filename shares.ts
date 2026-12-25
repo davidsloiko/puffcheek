@@ -180,9 +180,9 @@ export const countBorrow = async (
 
 export const offeredTo = (env: Environment, account: string) =>
 	canShare(env)
-		? rows<{ service: string; price: number }>(
+		? rows<{ service: string; price: number; keys: number }>(
 				env,
-				`SELECT service, min(price) AS price FROM shares WHERE account != ? AND ${usable} GROUP BY service`,
+				`SELECT service, min(price) AS price, count(*) AS keys FROM shares WHERE account != ? AND ${usable} GROUP BY service`,
 				account,
 				anHourAgo(),
 			)

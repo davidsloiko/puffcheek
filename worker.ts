@@ -1,4 +1,5 @@
 import { manage } from "./account.ts";
+import { claimKey, describeKey } from "./agents.ts";
 import { type Api, apis, exampleOf } from "./apis.ts";
 import { hearStripe, releaseHolds, settlePending } from "./billing.ts";
 import { forgetCalls } from "./calls.ts";
@@ -8,7 +9,7 @@ import {
 	problem,
 	readJson,
 } from "./environment.ts";
-import { guide } from "./guide.ts";
+import { guide, manual } from "./guide.ts";
 import {
 	accountPage,
 	homePage,
@@ -98,8 +99,8 @@ const moved: Record<string, string> = {
 	"/security": "/how",
 };
 
-const guideFor = (origin: string, agent: boolean) =>
-	new Response(guide(origin), {
+const textFor = (text: string, agent: boolean) =>
+	new Response(text, {
 		headers: {
 			"Content-Type": `text/${agent ? "markdown" : "plain"}; charset=utf-8`,
 			Vary: "Accept",
@@ -150,7 +151,7 @@ export default {
 		const accept = request.headers.get("accept") ?? "";
 		const agent = !accept.includes("html") || accept.includes("markdown");
 		if (pathname === "/llms.txt" || (agent && pathname === "/"))
-			return guideFor(origin, agent);
+			return textFor(guide(origin), agent);
 		const show = Object.hasOwn(pages, pathname) && pages[pathname];
 		if (show) return page(fitted(show(), env), origin);
 
@@ -159,6 +160,10 @@ export default {
 			return problem(413, "That's too big.");
 		if (pathname === "/api/stripe")
 			return limited(() => hearStripe(request, env));
+		if (pathname === "/api/key")
+			return limited(() => describeKey(request, env));
+		const [, secret] = pathname.match(/^\/claim\/([\w-]{43})$/) ?? [];
+		if (secret) return limited(() => claimKey(request, env, secret, origin));
 		const tried = tryIt(request, pathname);
 		if (tried)
 			return limited(() => attempt(tried, request, origin, env, context));
@@ -167,8 +172,9 @@ export default {
 
 		const now = Object.hasOwn(moved, pathname) && moved[pathname];
 		if (now) return Response.redirect(origin + now + url.search, 302);
-		if (apis.some(({ id }) => pathname === `/${id}`))
-			return Response.redirect(`${origin}/#${pathname.slice(1)}`, 302);
+		const asked = apis.find(({ id }) => pathname === `/${id}`);
+		if (asked && agent) return textFor(manual(asked, origin), agent);
+		if (asked) return Response.redirect(`${origin}/#${pathname.slice(1)}`, 302);
 		if (/^\/[^./]*$/.test(pathname)) return page(missingPage(), origin, 404);
 		return viaOf(origin) === origin
 			? limited(() => call(request, url, env, context))

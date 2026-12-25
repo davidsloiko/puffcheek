@@ -619,24 +619,41 @@ code {
 }
 
 header,
-footer {
+footer .column,
+footer nav,
+.asking {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
+	gap: 0.75rem 1.75rem;
+}
+
+header,
+footer .column {
 	justify-content: space-between;
-	gap: 0.25rem 1.625rem;
+}
+
+header {
 	padding-block: var(--edge);
-	line-height: 1.75rem;
 }
 
 footer {
+	padding-block: 1.75rem;
+	background: var(--fill);
 	color: var(--soft);
 	font-size: 1rem;
 }
 
-footer nav {
-	flex-wrap: wrap;
-	row-gap: 0;
+footer [href="/how"] {
+	display: none;
+}
+
+.asking {
+	gap: 0.5rem;
+}
+
+.asking > span {
+	margin-right: 0.5rem;
 }
 
 .brand {
@@ -668,11 +685,49 @@ footer nav {
 	gap: 0.625rem;
 }
 
-.source {
+.split {
+	--round: 1.25rem;
+	--back: var(--main);
 	display: inline-flex;
+	height: 3rem;
+	overflow: clip;
+	color: #fff;
+	font-weight: 600;
+}
+
+.split button {
+	flex: 1;
+	padding-inline: 1.25rem 1rem;
+	transition: background-color var(--quick);
+}
+
+.split button + button {
+	display: grid;
+	flex: none;
+	place-items: center;
+	padding-inline: 0.75rem;
+	border-left: 1px solid rgb(255 255 255 / 0.3);
+}
+
+.split span {
+	display: flex;
 	align-items: center;
-	margin-right: 0.75rem;
-	font-weight: 500;
+	justify-content: center;
+	gap: 0.375rem;
+}
+
+.split .swap {
+	display: grid;
+}
+
+.split button:focus-visible {
+	outline-color: #fff;
+	outline-offset: -0.375rem;
+}
+
+.split button:active,
+.split:has(+ .menu:popover-open) button + button {
+	background: var(--deep);
 }
 
 nav {
@@ -682,11 +737,7 @@ nav {
 }
 
 header nav {
-	gap: 0.5rem;
-}
-
-header .button {
-	margin-block: -0.5rem;
+	gap: 1.25rem;
 }
 
 .link .logo {
@@ -1319,6 +1370,20 @@ main {
 	word-break: break-all;
 }
 
+.prompt .key {
+	padding: 1rem 1.125rem;
+	font-size: 0.9375rem;
+	line-height: 1.5rem;
+}
+
+.prompt .key span {
+	width: auto;
+	white-space: pre-line;
+	word-break: normal;
+	overflow-wrap: anywhere;
+	text-wrap: wrap;
+}
+
 .key + .button,
 .secret + p {
 	margin-top: 0.625rem;
@@ -1719,7 +1784,8 @@ form:has(.about) + .shut {
 	outline-offset: 2px;
 }
 
-.lending {
+.lending,
+form > .turns {
 	margin-top: 1.5rem;
 }
 
@@ -1868,6 +1934,36 @@ form:has(.about) + .shut {
 	inset: -0.625rem;
 }
 
+.menu {
+	--round: 1.375rem;
+	--back: var(--page);
+	--rim: var(--line);
+	position: fixed;
+	inset: auto 0.75rem 0.75rem;
+	margin: 0 auto;
+	padding: 0.375rem;
+	border: 0;
+	background: none;
+	color: var(--ink);
+	overflow: visible;
+}
+
+.menu > * {
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+	width: 100%;
+	height: 2.75rem;
+	padding-inline: 0.75rem 1.25rem;
+	border-radius: 0.6875rem;
+	font-weight: 500;
+	white-space: nowrap;
+}
+
+.menu > :active {
+	background: var(--fill-more);
+}
+
 .card {
 	--round: 1.25rem;
 	--back: var(--ink);
@@ -1887,11 +1983,18 @@ form:has(.about) + .shut {
 	overflow: visible;
 }
 
-.card:popover-open {
+:is(.card, .menu):popover-open {
 	animation: appear var(--quick);
 }
 
 @supports (position-area: top) {
+	.menu {
+		inset: auto;
+		position-area: bottom span-left;
+		position-try-fallbacks: flip-block;
+		margin: 0.375rem 0;
+	}
+
 	.card {
 		inset: auto;
 		position-area: top;
@@ -1987,6 +2090,14 @@ form:has(.about) + .shut {
 
 	.main:hover {
 		--back: var(--main-more);
+	}
+
+	.split button:hover {
+		background: var(--main-more);
+	}
+
+	.menu > :hover {
+		background: var(--fill);
 	}
 
 	.red:hover {
@@ -2158,6 +2269,29 @@ form:has(.about) + .shut {
 		column-gap: 0.625rem;
 	}
 
+	header [href="/how"] {
+		display: none;
+	}
+
+	footer [href="/how"] {
+		display: inline;
+	}
+
+	footer .column {
+		flex-direction: column-reverse;
+		align-items: flex-start;
+		gap: 1.25rem;
+	}
+
+	.asking > span {
+		flex-basis: 100%;
+	}
+
+	.actions {
+		flex-direction: column;
+		align-self: stretch;
+	}
+
 	.tight {
 		width: 2.75rem;
 		padding: 0;
@@ -2184,19 +2318,6 @@ form:has(.about) + .shut {
 
 	.wordmark {
 		height: 1.4375rem;
-	}
-
-	.source {
-		margin-right: 0.5rem;
-	}
-
-	.source span {
-		display: none;
-	}
-
-	.source .logo {
-		width: 1.25rem;
-		height: 1.25rem;
 	}
 
 	.wall {
@@ -2392,10 +2513,6 @@ form:has(.about) + .shut {
 		font-size: 0.9375rem;
 	}
 
-	footer nav {
-		gap: 0.875rem;
-	}
-
 	.top {
 		flex-wrap: wrap;
 	}
@@ -2411,10 +2528,6 @@ form:has(.about) + .shut {
 	:root {
 		--gutter: 0.75rem;
 		--out: 0.5rem;
-	}
-
-	header .button {
-		margin-block: 0;
 	}
 
 	h1,

@@ -202,10 +202,9 @@ export const mostPerCall = 50 * perCent;
 
 export const lentThisMonth = `(SELECT coalesce(sum(abs(micros)), 0) FROM ledger WHERE lender = shares.account AND service = shares.service AND (account = shares.account OR held) AND at >= ?)`;
 
-const refusal = async (
+export const leftOf = async (
 	env: Environment,
 	token: { id: string; account: string },
-	what: string,
 ) => {
 	const [found] = await rows<{ balance: number; left: number | null }>(
 		env,
@@ -216,13 +215,22 @@ const refusal = async (
 		token.id,
 		thisMonth(),
 	);
+	return found ?? { balance: 0, left: 0 };
+};
+
+const refusal = async (
+	env: Environment,
+	token: { id: string; account: string },
+	what: string,
+) => {
+	const { balance, left } = await leftOf(env, token);
 	const most = `$${(mostPerCall / perCent / 100).toFixed(2)}`;
-	if ((found?.balance ?? 0) < mostPerCall)
+	if (balance < mostPerCall)
 		return problem(
 			402,
 			`You need at least ${most} in credits for ${what}. You only pay what a call costs. Add credits at ${site}/account.`,
 		);
-	if (found?.left != null && found.left < mostPerCall)
+	if (left !== null && left < mostPerCall)
 		return problem(
 			402,
 			`This ${name} key has less than ${most} left of its monthly limit. Raise it at ${site}/account.`,

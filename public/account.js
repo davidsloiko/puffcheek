@@ -26,6 +26,7 @@ import {
 	day,
 	exact,
 	fail,
+	fine,
 	make,
 	moment,
 	money,
@@ -68,12 +69,12 @@ const tokenLine = async (token) => {
 	copy.ariaLabel = `Copy ${name}`;
 	edit.ariaLabel = `Edit ${name}`;
 	copy.onclick = () => copyFrom(copy, whole, keyCopied);
-	edit.onclick = () => editToken(token, { key: whole, name });
+	edit.onclick = () => busy(edit, () => editToken(token, { key: whole, name }));
 	return line;
 };
 
 const callLine = (names) => (call) => {
-	const { service, name, token, status, at: when } = call;
+	const { service, name, token, status, micros, at: when } = call;
 	const picture = make("img", [], "icon");
 	picture.src = `/logos/${service}.webp`;
 	picture.alt = "";
@@ -84,7 +85,8 @@ const callLine = (names) => (call) => {
 		worked ? "good" : "bad",
 	);
 	const who = names.get(token) ?? "Revoked key";
-	const line = lineOf(name, `${who}, ${day(when)} at ${clock(when)}`, result);
+	const about = [who, `${day(when)} at ${clock(when)}`, micros && fine(micros)];
+	const line = lineOf(name, about.filter(Boolean).join(", "), result);
 	line.prepend(picture);
 	return line;
 };
@@ -241,10 +243,10 @@ const startBuying = () => {
 	const [credits, fee, total] = all("dd", form);
 	const add = () => {
 		const cents = centsIn(other.value);
-		const fine = cents >= least && cents <= most;
-		credits.textContent = fine ? money(cents) : "–";
-		fee.textContent = fine ? money(feeOn(cents)) : "–";
-		total.textContent = fine ? money(cents + feeOn(cents)) : "–";
+		const fits = cents >= least && cents <= most;
+		credits.textContent = fits ? money(cents) : "–";
+		fee.textContent = fits ? money(feeOn(cents)) : "–";
+		total.textContent = fits ? money(cents + feeOn(cents)) : "–";
 		for (const choice of amount)
 			choice.checked = Number(choice.value) * 100 === cents;
 	};

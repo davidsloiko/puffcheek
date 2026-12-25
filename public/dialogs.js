@@ -25,9 +25,9 @@ export const copyFrom = async (button, text, said) => {
 	}
 };
 
-export const showSecret = (within, text, said) => {
+export const showSecret = (within, text, said, time = 900) => {
 	const button = within.querySelector(".copy");
-	void settle(within.querySelector(".key span"), text, 900);
+	void settle(within.querySelector(".key span"), text, time);
 	button.onclick = () => copyFrom(button, text, said);
 	button.focus();
 };

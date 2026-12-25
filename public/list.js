@@ -1,4 +1,7 @@
+import { copySetup, newToken } from "./agents.js";
 import { startCall } from "./calls.js";
+import { busy } from "./dialogs.js";
+import { enter } from "./entry.js";
 import { fold } from "./fold.js";
 import { drawKeys, give, likelyFor, looksLikeKey, needsKey } from "./keys.js";
 import { drawMarks, noteOf, star, startMarks } from "./marks.js";
@@ -263,6 +266,9 @@ list.onclick = (event) => {
 		},
 	});
 };
+at("setup").onclick = () => copySetup(at("setup"));
+at("setup-key").onclick = () =>
+	key ? busy(at("setup"), newToken) : enter(undefined, newToken);
 document.querySelector(".hero [href='#apis']").onclick = (event) => {
 	event.preventDefault();
 	scrollTo({

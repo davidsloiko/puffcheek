@@ -21,6 +21,7 @@ export const scripts = [
 	"motion.js",
 	"fold.js",
 	"info.js",
+	"menu.js",
 	"session.js",
 	"dialogs.js",
 	"agents.js",

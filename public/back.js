@@ -40,3 +40,15 @@ addEventListener("pageshow", ({ persisted }) => {
 	if (persisted) going = false;
 	settle();
 });
+
+const touch = matchMedia("(pointer: coarse)");
+
+export const backCloses = (popover) =>
+	popover.addEventListener("toggle", ({ newState }) => {
+		if (newState === "closed") closePopup(popover);
+		else if (touch.matches)
+			openPopup(popover, () => {
+				popover.hidePopover();
+				return true;
+			});
+	});

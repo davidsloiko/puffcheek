@@ -1,7 +1,5 @@
-import { closePopup, openPopup } from "./back.js";
+import { backCloses } from "./back.js";
 import { all } from "./tools.js";
-
-const touch = matchMedia("(pointer: coarse)");
 
 for (const button of all(".info")) {
 	const card = button.popoverTargetElement;
@@ -15,14 +13,7 @@ for (const button of all(".info")) {
 		if (passing) card.hidePopover();
 		passing = false;
 	};
-	card.ontoggle = ({ newState }) => {
-		if (newState === "closed") closePopup(card);
-		else if (touch.matches)
-			openPopup(card, () => {
-				card.hidePopover();
-				return true;
-			});
-	};
+	backCloses(card);
 	button.onclick = (event) => {
 		if (passing) event.preventDefault();
 		passing = false;

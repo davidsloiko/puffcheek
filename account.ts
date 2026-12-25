@@ -61,7 +61,7 @@ const overview = async (env: Environment, { id, account, vault }: Login) => {
 		),
 		rows(
 			env,
-			`SELECT id, sealed, cap, added,
+			`SELECT id, sealed, cap, changes, added,
 			(SELECT max(at) FROM calls WHERE token = tokens.id) AS used,
 			(SELECT coalesce(-sum(micros), 0) / 10000.0 FROM ledger WHERE token = tokens.id AND at >= ?) AS spent
 			FROM tokens WHERE account = ? ORDER BY added DESC`,
@@ -80,7 +80,7 @@ const overview = async (env: Environment, { id, account, vault }: Login) => {
 		),
 		rows<{ service: string }>(
 			env,
-			"SELECT service, token, status, at FROM calls WHERE account = ? ORDER BY at DESC LIMIT 8",
+			"SELECT service, token, status, micros, at FROM calls WHERE account = ? ORDER BY at DESC LIMIT 8",
 			account,
 		),
 		creditsOf(env, account),
@@ -193,12 +193,13 @@ const addToken = async (asked: Asked) => {
 	if (!vault || !token || !key || !fine) return incomplete();
 	await run(
 		env,
-		"INSERT INTO tokens (id, account, vault, sealed, cap, added) VALUES (?, ?, ?, ?, ?, ?)",
+		"INSERT INTO tokens (id, account, vault, sealed, cap, changes, added) VALUES (?, ?, ?, ?, ?, ?, ?)",
 		token,
 		login.account,
 		vault,
 		key,
 		cap,
+		Number(asked.given.changes === true),
 		Date.now(),
 	);
 	return created();
@@ -211,13 +212,30 @@ const changeToken = async (asked: Asked) => {
 	if (!key || !fine) return incomplete();
 	await run(
 		env,
-		"UPDATE tokens SET sealed = ?, cap = ? WHERE account = ? AND id = ?",
+		"UPDATE tokens SET sealed = ?, cap = ?, changes = ? WHERE account = ? AND id = ?",
 		key,
 		cap,
+		Number(asked.given.changes === true),
 		login.account,
 		which,
 	);
 	return done();
+};
+
+const offerClaim = async ({ env, login, text }: Asked) => {
+	const [claim, token] = [text("id", id), text("token", id)];
+	const key = text("sealed", sealed);
+	if (!claim || !token || !key) return incomplete();
+	const made = await rows(
+		env,
+		"INSERT INTO claims (id, token, sealed, until) SELECT ?, id, ?, ? FROM tokens WHERE id = ? AND account = ? RETURNING 1",
+		claim,
+		key,
+		Date.now() + 60 * 60 * 1000,
+		token,
+		login.account,
+	);
+	return made.length ? created() : incomplete();
 };
 
 const saveKey = async ({ env, login, which, text }: Asked) => {
@@ -326,6 +344,7 @@ const actions: Record<string, (asked: Asked) => Promise<Response>> = {
 			: remove("logins", "id")(asked),
 	"POST tokens": addToken,
 	"PUT tokens": changeToken,
+	"POST claims": offerClaim,
 	"DELETE tokens": remove("tokens", "id"),
 	"PUT keys": saveKey,
 	"DELETE keys": remove("keys", "service"),
