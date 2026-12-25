@@ -2453,6 +2453,10 @@ form > .turns {
 }
 
 @media (width < 21.25em) {
+	.wordmark {
+		height: 1.625rem;
+	}
+
 	footer {
 		font-size: 0.9375rem;
 	}
