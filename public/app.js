@@ -4,20 +4,7 @@ import "./entry.js";
 import "./info.js";
 import "./menu.js";
 import { arriveAtDoor } from "./entry.js";
-import { all, at, reason, root } from "./tools.js";
-
-for (const picks of all(".picks")) {
-	const shows = all("dl", picks.closest(".flow"));
-	const buttons = all("button", picks);
-	for (const [place, button] of buttons.entries())
-		button.onclick = () => {
-			for (const [index, one] of buttons.entries()) {
-				one.setAttribute("aria-pressed", index === place);
-				shows[index].classList.toggle("away", index !== place);
-				shows[index].inert = index !== place;
-			}
-		};
-}
+import { at, reason, root } from "./tools.js";
 
 visualViewport?.addEventListener("resize", () => {
 	const { height, scale } = visualViewport;
@@ -91,6 +78,5 @@ const start = async () => {
 		if (!account || cached)
 			complain(reason(error), { label: "Try again", run: start });
 	}
-	for (const image of all('img[loading="lazy"]')) image.loading = "eager";
 };
 void start();

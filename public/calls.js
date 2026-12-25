@@ -4,35 +4,35 @@ import { fold, holdPage } from "./fold.js";
 import { give, makeOne, needsKey } from "./keys.js";
 import { shake, toast } from "./motion.js";
 import { mine } from "./session.js";
-import { brand, fine, keyVariable, make } from "./tools.js";
+import { brand, fine, keyVariable, make, root } from "./tools.js";
 
 const ours = CSS.highlights && new Highlight();
 if (ours) CSS.highlights.set("ours", ours);
 
-const startEditor = (sheet, via, original, body) => {
+const startEditor = (sheet, front, original, body) => {
 	const [address, extra] = ["address", "extra"].map((name) =>
 		sheet.querySelector(`.${name}`),
 	);
 	const undo = sheet.querySelector(".undo");
-	const start = `https://${via}`;
 	const typed = () => address.textContent.replace(/\s+/g, "");
 	const call = () =>
 		typed()
+			.replace(front, "")
 			.replace(/^https?:\/\//, "")
-			.replace(via, "");
+			.replace(front.replace(/^https?:\/\//, ""), "");
 	let marked;
 	const show = () => {
 		undo.hidden = call() === original && extra.textContent === body;
 		if (marked) ours.delete(marked);
 		const text = address.firstChild;
-		if (!ours || !text?.data?.startsWith(start)) return;
+		if (!ours || !text?.data?.startsWith(front)) return;
 		marked = new Range();
 		marked.setStart(text, 0);
-		marked.setEnd(text, start.length);
+		marked.setEnd(text, front.length);
 		ours.add(marked);
 	};
 	const put = (text) => {
-		address.textContent = start + text;
+		address.textContent = front + text;
 		show();
 	};
 	sheet.oninput = show;
@@ -61,9 +61,9 @@ const startEditor = (sheet, via, original, body) => {
 	};
 };
 
-const curlOf = ({ accept, key: needs }, via, { call, body }) =>
+const curlOf = ({ accept, key: needs }, front, { call, body }) =>
 	[
-		`curl "https://${via}${call.replace(/["$`\\]/g, "\\$&")}"`,
+		`curl "${front}${call.replace(/["$`\\]/g, "\\$&")}"`,
 		needs && `-H "Authorization: Bearer $${keyVariable}"`,
 		accept && `-H "Accept: ${accept}"`,
 		body &&
@@ -155,10 +155,11 @@ const send = async ({ id, dataset }, sent) => {
 
 export const startCall = (item, panel) => {
 	const { dataset } = item;
-	const { name, call, docs, via, body = "" } = { ...dataset, ...panel.dataset };
+	const { name, call, docs, body = "" } = dataset;
+	const front = `${root.dataset.front}/`;
 	const find = (selector) => panel.querySelector(selector);
 	const [form, answer, copy] = ["form", ".answer", ".copy"].map(find);
-	const { address, read } = startEditor(find(".sheet"), via, call, body);
+	const { address, read } = startEditor(find(".sheet"), front, call, body);
 	const show = startAnswer(answer);
 
 	const attempt = async () => {
@@ -188,7 +189,7 @@ export const startCall = (item, panel) => {
 	};
 	copy.ariaLabel = `Copy the ${name} call`;
 	copy.onclick = () =>
-		copyFrom(copy, curlOf(dataset, via, read()), "Call copied");
+		copyFrom(copy, curlOf(dataset, front, read()), "Call copied");
 	find(".docs").href = docs;
 	find(".docs").ariaLabel = `${name} docs`;
 };

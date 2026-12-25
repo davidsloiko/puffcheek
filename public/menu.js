@@ -5,7 +5,10 @@ for (const menu of all(".menu")) {
 	const items = all("[role=menuitem]", menu);
 	backCloses(menu);
 	menu.addEventListener("toggle", ({ newState }) => {
-		if (newState === "open") items[0].focus({ focusVisible: false });
+		const open = newState === "open";
+		const { bottom } = menu.getBoundingClientRect();
+		menu.classList.toggle("above", open && bottom > innerHeight);
+		if (open) items[0].focus({ focusVisible: false, preventScroll: true });
 	});
 	menu.onclick = ({ target }) => {
 		if (target.closest("[role=menuitem]")) menu.hidePopover();

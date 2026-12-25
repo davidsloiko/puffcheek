@@ -160,7 +160,11 @@ const show = () => {
 	showTheirs(asked);
 	setLabel(save, theirs && !borrowed ? "Use it" : "Save");
 	save.hidden = Boolean(theirs && borrowed && priced === "free");
-	setLabel(remove, theirs ? "Stop using it" : "Remove");
+	setLabel(
+		remove,
+		theirs ? "Stop using it" : "Remove",
+		theirs ? "close" : "trash",
+	);
 	remove.hidden = !(theirs ? borrowed : own);
 };
 

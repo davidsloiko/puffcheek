@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { scripts, site, viaOf } from "./site.ts";
+import { frontOf, scripts, site } from "./site.ts";
 
 const host = new URL(site).host;
 const token = process.env.CLOUDFLARE_READ_TOKEN;
@@ -41,9 +41,9 @@ const workerAt = async (hostname: string) => {
 	return domain.service;
 };
 const service = await workerAt(host);
-const via = new URL(viaOf(site)).host;
-if ((await workerAt(via)) !== service)
-	throw new Error(`${via} is answered by another Worker.`);
+const front = new URL(frontOf(site)).host;
+if ((await workerAt(front)) !== service)
+	throw new Error(`${front} is answered by another Worker.`);
 const { deployments } = await result<{
 	deployments: {
 		created_on: string;
@@ -55,7 +55,7 @@ const [version, ...others] = deployment?.versions ?? [];
 if (!version || others.length)
 	throw new Error("More than one version is running.");
 console.log(
-	`${host} and ${via} are answered by the Worker ${service}, version ${version.version_id}, deployed ${deployment?.created_on}.\n`,
+	`${host} and ${front} are answered by the Worker ${service}, version ${version.version_id}, deployed ${deployment?.created_on}.\n`,
 );
 
 const running = await (

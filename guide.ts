@@ -7,7 +7,7 @@ import {
 	risks,
 } from "./apis.ts";
 import { costHeader } from "./borrow.ts";
-import { keyVariable, name, viaOf } from "./site.ts";
+import { frontOf, keyVariable, name } from "./site.ts";
 
 const signs = (api: Api) =>
 	[
@@ -25,7 +25,7 @@ const line = (api: Api) => {
 
 const curl = (api: Api, origin: string) =>
 	[
-		`curl "${viaOf(origin)}/${exampleOf(api)}"`,
+		`curl "${frontOf(origin)}/${exampleOf(api)}"`,
 		api.key && `-H "Authorization: Bearer $${keyVariable}"`,
 		api.accept && `-H "Accept: ${api.accept}"`,
 		api.body && `-H "Content-Type: application/json" -d '${api.body}'`,
@@ -41,7 +41,7 @@ One address and one key for ${apis.length} APIs. The answers are each API's own,
 
 Write the call as the API's own docs say, with two changes:
 
-1. Put ${viaOf(origin)}/ in front of the host, in place of https://.
+1. Put ${frontOf(origin)}/ in front of the host, in place of https://.
 2. Send the ${name} key as "Authorization: Bearer", in place of the API's key.
 
 ${curl(apis.find(({ id }) => id === "fred") as Api, origin)}
@@ -55,7 +55,7 @@ Each API below has a page with its docs, hosts and a call that works, such as ${
 
 curl -fsS -X POST "LINK" >> .env
 
-- ${origin}/api/key says which APIs it has a key for, what it may do, and what it can still spend. Send the key as "Authorization: Bearer".
+- ${frontOf(origin)}/key says which APIs it has a key for, what it may do, and what it can still spend. Send the key as "Authorization: Bearer".
 - Without a key, use the APIs that aren't marked "key", or send the user to ${origin}/new.
 - Never print the key, and never ask the user to paste a key to you. They add API keys at ${origin} themselves.
 

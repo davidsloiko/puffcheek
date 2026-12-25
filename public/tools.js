@@ -33,8 +33,10 @@ export const grow = (area) => {
 	area.style.height = `${area.scrollHeight}px`;
 };
 
-export const setLabel = (button, text) => {
+export const setLabel = (button, text, picture) => {
 	button.querySelector("i").textContent = text;
+	if (picture)
+		button.querySelector("use").setAttribute("href", `#i-${picture}`);
 };
 
 export const later = "That didn't work. Try again.";

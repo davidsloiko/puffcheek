@@ -7,6 +7,7 @@ import {
 	centsIn,
 	fail,
 	keyVariable,
+	root,
 	setLabel,
 	short,
 } from "./tools.js";
@@ -24,7 +25,7 @@ const promptCopied = "Prompt copied. Paste it into your AI agent.";
 const setup = `Set up ${brand} for me: ${location.origin}/llms.txt`;
 
 const withKey = (claim) => `${setup}
-My key, once, within an hour: ${location.origin}/claim/${claim.slice(-43)}
+My key, once, within an hour: ${root.dataset.front}/claim/${claim.slice(-43)}
 Save it where I keep secrets. Don't print it.`;
 
 export const copySetup = (button) => copyFrom(button, setup, promptCopied);

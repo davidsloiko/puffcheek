@@ -329,8 +329,18 @@ const restore = ({ view: was, text, open: opened }) => {
 		if (opened.includes(item.id)) open(item, true, true);
 };
 
+const loadLogos = ([{ isIntersecting }], observer) => {
+	if (!isIntersecting) return;
+	observer.disconnect();
+	for (const logo of all('[loading="lazy"]', list)) {
+		logo.fetchPriority = "low";
+		logo.loading = "eager";
+	}
+};
+
 export const startList = () => {
 	watch(draw);
+	new IntersectionObserver(loadLogos).observe(list);
 	new ResizeObserver(() => markView(true)).observe(views);
 };
 

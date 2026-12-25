@@ -3,6 +3,7 @@ import { claimKey, describeKey } from "./agents.ts";
 import { type Api, apis, exampleOf } from "./apis.ts";
 import { hearStripe, releaseHolds, settlePending } from "./billing.ts";
 import { forgetCalls } from "./calls.ts";
+import { ago, askGitHub, lastCheck } from "./checks.ts";
 import {
 	type Context,
 	type Environment,
@@ -13,13 +14,14 @@ import { guide, manual } from "./guide.ts";
 import {
 	accountPage,
 	homePage,
-	howPage,
 	missingPage,
+	securityPage,
 	termsPage,
 } from "./pages.ts";
 import { call, within } from "./proxy.ts";
 import { canShare } from "./shares.ts";
-import { scripts, site, viaOf } from "./site.ts";
+import { frontOf, scripts, site } from "./site.ts";
+import { checkChip } from "./ui.ts";
 
 const page = (html: string, origin: string, status = 200) =>
 	new Response(html, {
@@ -78,25 +80,33 @@ const attempt = async (
 
 const mostBody = 300_000;
 
-const fitted = (html: string, env: Environment) =>
-	html.replace(
-		"<html",
-		`<html${env.STRIPE_KEY ? "" : " data-free"}${canShare(env) ? "" : " data-alone"}`,
-	);
+const fitted = async (html: string, env: Environment, origin: string) => {
+	const check = await lastCheck(env);
+	return html
+		.replace(
+			"<html",
+			`<html data-front="${frontOf(origin)}"${env.STRIPE_KEY ? "" : " data-free"}${canShare(env) ? "" : " data-alone"}`,
+		)
+		.replace("<!--front-->", frontOf(origin))
+		.replace(
+			"<!--check-->",
+			check ? checkChip(Boolean(check.matches), ago(check.at)) : "",
+		);
+};
 
 const pages: Record<string, () => string> = {
 	"/": homePage,
 	"/login": homePage,
 	"/new": homePage,
 	"/account": accountPage,
-	"/how": howPage,
+	"/security": securityPage,
 	"/terms": termsPage,
 };
 
 const moved: Record<string, string> = {
 	"/keys": "/account",
 	"/credits": "/account",
-	"/security": "/how",
+	"/how": "/security",
 };
 
 const textFor = (text: string, agent: boolean) =>
@@ -127,10 +137,10 @@ export default {
 		const url = new URL(request.url);
 		const protocol = request.headers.get("x-forwarded-proto");
 		if (protocol) url.protocol = protocol;
-		const via = url.hostname === new URL(viaOf(site)).hostname;
+		const front = url.hostname === new URL(frontOf(site)).hostname;
 		const proper = canonical(url);
 		if (proper)
-			return via
+			return front
 				? problem(403, "Use https:// so your key isn't sent in the open.")
 				: Response.redirect(proper.href, 308);
 
@@ -143,27 +153,26 @@ export default {
 				? answer()
 				: problem(429, "Too many calls. Wait a minute and try again.");
 		};
-		if (via)
-			return pathname === "/"
-				? Response.redirect(site, 302)
-				: limited(() => call(request, url, env, context));
+		if (front && pathname === "/") return textFor(guide(site), true);
+		if (front || frontOf(origin) === origin) {
+			const [, secret] = pathname.match(/^\/claim\/([\w-]{43})$/) ?? [];
+			if (secret) return limited(() => claimKey(request, env, secret, origin));
+			if (pathname === "/key") return limited(() => describeKey(request, env));
+		}
+		if (front) return limited(() => call(request, url, env, context));
 
 		const accept = request.headers.get("accept") ?? "";
 		const agent = !accept.includes("html") || accept.includes("markdown");
 		if (pathname === "/llms.txt" || (agent && pathname === "/"))
 			return textFor(guide(origin), agent);
 		const show = Object.hasOwn(pages, pathname) && pages[pathname];
-		if (show) return page(fitted(show(), env), origin);
+		if (show) return page(await fitted(show(), env, origin), origin);
 
 		const size = Number(request.headers.get("content-length") ?? 0);
 		if (pathname.startsWith("/api/") && size > mostBody)
 			return problem(413, "That's too big.");
 		if (pathname === "/api/stripe")
 			return limited(() => hearStripe(request, env));
-		if (pathname === "/api/key")
-			return limited(() => describeKey(request, env));
-		const [, secret] = pathname.match(/^\/claim\/([\w-]{43})$/) ?? [];
-		if (secret) return limited(() => claimKey(request, env, secret, origin));
 		const tried = tryIt(request, pathname);
 		if (tried)
 			return limited(() => attempt(tried, request, origin, env, context));
@@ -175,14 +184,16 @@ export default {
 		const asked = apis.find(({ id }) => pathname === `/${id}`);
 		if (asked && agent) return textFor(manual(asked, origin), agent);
 		if (asked) return Response.redirect(`${origin}/#${pathname.slice(1)}`, 302);
-		if (/^\/[^./]*$/.test(pathname)) return page(missingPage(), origin, 404);
-		return viaOf(origin) === origin
+		if (/^\/[^./]*$/.test(pathname))
+			return page(await fitted(missingPage(), env, origin), origin, 404);
+		return frontOf(origin) === origin
 			? limited(() => call(request, url, env, context))
-			: problem(404, `Calls go through ${viaOf(origin)}${pathname}`);
+			: problem(404, `Calls go through ${frontOf(origin)}${pathname}`);
 	},
 	async scheduled(_: unknown, env: Environment) {
 		await forgetCalls(env);
 		await releaseHolds(env);
 		await settlePending(env);
+		await askGitHub(env);
 	},
 };

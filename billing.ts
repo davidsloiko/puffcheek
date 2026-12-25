@@ -303,21 +303,28 @@ export const releaseHolds = (env: Environment) =>
 export const creditsOf = async (env: Environment, account: string) => {
 	if (!env.STRIPE_KEY) return null;
 	const [[balance], entries] = await Promise.all([
-		rows<{ micros: number }>(
+		rows<{ micros: number; spent: number; earned: number }>(
 			env,
-			"SELECT coalesce(sum(micros), 0) AS micros FROM ledger WHERE account = ?",
+			`SELECT coalesce(sum(micros), 0) AS micros,
+			coalesce(-sum(micros) FILTER (WHERE payment IS NULL AND micros < 0 AND at >= ?1), 0) AS spent,
+			coalesce(sum(micros) FILTER (WHERE payment IS NULL AND micros > 0 AND at >= ?1), 0) AS earned
+			FROM ledger WHERE account = ?2`,
+			thisMonth(),
 			account,
 		),
-		rows<{ what: string; micros: number; at: number }>(
+		rows<{ what: string; service: string | null; micros: number; at: number }>(
 			env,
-			"SELECT what, sum(micros) AS micros, max(at) AS at FROM ledger WHERE account = ? AND NOT held GROUP BY CASE WHEN payment IS NULL THEN what || (micros > 0) || ' ' || (at / 86400000) ELSE id END ORDER BY at DESC LIMIT 50",
+			"SELECT what, service, sum(micros) AS micros, max(at) AS at FROM ledger WHERE account = ? AND NOT held GROUP BY CASE WHEN payment IS NULL THEN what || (micros > 0) || ' ' || (at / 86400000) ELSE id END ORDER BY at DESC LIMIT 50",
 			account,
 		),
 	]);
 	return {
 		cents: inCents(balance?.micros),
-		entries: entries.map(({ what, micros, at }) => ({
+		spent: inCents(balance?.spent),
+		earned: inCents(balance?.earned),
+		entries: entries.map(({ what, service, micros, at }) => ({
 			what,
+			service,
 			cents: inCents(micros),
 			at,
 		})),

@@ -27,6 +27,7 @@ import {
 	exact,
 	fail,
 	fine,
+	glyph,
 	make,
 	moment,
 	money,
@@ -73,22 +74,57 @@ const tokenLine = async (token) => {
 	return line;
 };
 
-const callLine = (names) => (call) => {
-	const { service, name, token, status, micros, at: when } = call;
-	const picture = make("img", [], "icon");
-	picture.src = `/logos/${service}.webp`;
-	picture.alt = "";
-	const worked = status < 400;
-	const result = make(
-		"span",
-		worked ? "Worked" : `Error ${status}`,
-		worked ? "good" : "bad",
-	);
-	const who = names.get(token) ?? "Revoked key";
-	const about = [who, `${day(when)} at ${clock(when)}`, micros && fine(micros)];
-	const line = lineOf(name, about.filter(Boolean).join(", "), result);
+const pictured = (picture, ...parts) => {
+	const line = lineOf(...parts);
 	line.prepend(picture);
 	return line;
+};
+
+const logoOf = (id) => {
+	const picture = make("img", [], "icon");
+	picture.src = `/logos/${id}.webp`;
+	picture.alt = "";
+	return picture;
+};
+
+const callLine = (names, { service, name, token, status, micros, at: when }) =>
+	pictured(
+		logoOf(service),
+		name,
+		`${names.get(token) ?? "Revoked key"}, ${day(when)} at ${clock(when)}`,
+		status < 400
+			? make(
+					"span",
+					micros ? `-${fine(micros)}` : "Worked",
+					micros ? "" : "good",
+				)
+			: make("span", `Error ${status}`, "bad"),
+	);
+
+const moneyLine = ({ what, service, cents, at: when }) =>
+	pictured(
+		service ? logoOf(holderOf(service).icon) : glyph("Money"),
+		service ? `${holderOf(service).name}, used by others` : what,
+		sentence(day(when)),
+		make(
+			"span",
+			`${cents > 0 ? "+" : ""}${exact(cents)}`,
+			cents > 0 ? "good" : "",
+		),
+	);
+
+const drawActivity = (names) => {
+	const entries = mine.credits?.entries ?? [];
+	const lines = [
+		...mine.calls.map((call) => [call.at, callLine(names, call)]),
+		...entries
+			.filter(({ cents, what }) => cents > 0 || !what.endsWith(" calls"))
+			.map((entry) => [entry.at, moneyLine(entry)]),
+	]
+		.sort(([one], [two]) => two - one)
+		.slice(0, 12);
+	at("activity-list").replaceChildren(...lines.map(([, line]) => line));
+	at("activity").hidden = !lines.length;
 };
 
 const drawTokens = async () => {
@@ -101,23 +137,15 @@ const drawTokens = async () => {
 	at("token-list").replaceChildren(...lines);
 	at("tokens").hidden = !lines.length;
 	at("no-tokens").hidden = lines.length > 0;
-	at("call-list").replaceChildren(...mine.calls.map(callLine(new Map(named))));
-	at("calls").hidden = !mine.calls.length;
+	drawActivity(new Map(named));
 };
 
 const drawCredits = () => {
 	if (!mine.credits) return;
-	const { cents, entries } = mine.credits;
+	const { cents, spent, earned } = mine.credits;
 	at("balance").textContent = money(Math.floor(cents));
-	at("ledger").replaceChildren(
-		...entries.map(({ what, cents, at: when }) =>
-			lineOf(
-				what,
-				sentence(day(when)),
-				make("b", `${cents > 0 ? "+" : ""}${exact(cents)}`),
-			),
-		),
-	);
+	at("spent").textContent = exact(spent);
+	at("earned").textContent = exact(earned);
 };
 
 const aboutKey = (id) => {
@@ -204,8 +232,7 @@ const loginLine = ({ id, kind, added, now }) => {
 		? `Added ${day(added)}${hour}${now ? ", in use now" : ""}`
 		: "Not set up";
 	set.hidden = kind === "passkey" && Boolean(added);
-	setLabel(set, verb);
-	if (!added) set.querySelector("use").setAttribute("href", "#i-plus");
+	setLabel(set, verb, added ? "replace" : "plus");
 	set.ariaLabel = `${verb} ${kind}`;
 	set.onclick = kind === "passkey" ? () => addPasskey(set) : askPassword;
 	remove.hidden = !added || Boolean(now);

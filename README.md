@@ -14,7 +14,7 @@ Puffcheek stands in front of each API. Follow the API's own docs, with two chang
 
 ```diff
 - curl "https://api.stlouisfed.org/fred/series?series_id=GDP&api_key=YOUR_FRED_KEY"
-+ curl "https://via.puffcheek.com/api.stlouisfed.org/fred/series?series_id=GDP" \
++ curl "https://api.puffcheek.com/api.stlouisfed.org/fred/series?series_id=GDP" \
 +   -H "Authorization: Bearer YOUR_PUFFCHEEK_KEY"
 ```
 
@@ -83,8 +83,8 @@ There are no packages to look through, only these files:
 | [public/vault.js](public/vault.js) | 102 | Makes keys, and encrypts API keys with them. Your browser and the server run this same file |
 | [account.ts](account.ts) | 381 | Stores and removes what's in an account |
 | [proxy.ts](proxy.ts) | 295 | Adds the real key to a call and passes it on |
-| [worker.ts](worker.ts) | 188 | Decides what each address does |
-| [billing.ts](billing.ts) | 383 | Credits, through Stripe. Off unless you set STRIPE_KEY |
+| [worker.ts](worker.ts) | 199 | Decides what each address does |
+| [billing.ts](billing.ts) | 390 | Credits, through Stripe. Off unless you set STRIPE_KEY |
 | [public/fee.js](public/fee.js) | 5 | What a top-up costs, the same in your browser and on the server |
 | [public/passkey.js](public/passkey.js) | 93 | Turns a passkey into the secret that logs you in |
 | [send.ts](send.ts) | 107 | Puts the key where the API reads it, and sends the call |
@@ -94,26 +94,27 @@ There are no packages to look through, only these files:
 | [apis.ts](apis.ts) | 2857 | The list of APIs |
 | [guide.ts](guide.ts) | 102 | What agents read |
 | [agents.ts](agents.ts) | 71 | What a key can ask about itself, and links that hand it over |
-| [pages.ts](pages.ts) | 540 | The website |
-| [ui.ts](ui.ts) | 235 | The parts its pages share |
-| [icons.ts](icons.ts) | 125 | The icons |
-| [art.ts](art.ts) | 42 | The logo |
-| [public/app.js](public/app.js) | 96 | Starts the website in your browser |
+| [pages.ts](pages.ts) | 341 | The website |
+| [ui.ts](ui.ts) | 249 | The parts its pages share |
+| [icons.ts](icons.ts) | 131 | The icons |
+| [checks.ts](checks.ts) | 46 | Asks GitHub whether the site still matches this code |
+| [art.ts](art.ts) | 196 | The hamster and its letters |
+| [public/app.js](public/app.js) | 82 | Starts the website in your browser |
 | [public/session.js](public/session.js) | 200 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
-| [public/list.js](public/list.js) | 342 | The list of APIs: search, categories and opening them |
-| [public/calls.js](public/calls.js) | 194 | Edits an example call, sends it and shows the answer |
-| [public/keys.js](public/keys.js) | 349 | Adds and removes your API keys |
+| [public/list.js](public/list.js) | 352 | The list of APIs: search, categories and opening them |
+| [public/calls.js](public/calls.js) | 195 | Edits an example call, sends it and shows the answer |
+| [public/keys.js](public/keys.js) | 353 | Adds and removes your API keys |
 | [public/marks.js](public/marks.js) | 122 | Notes and favorites |
-| [public/account.js](public/account.js) | 330 | The account page |
-| [public/agents.js](public/agents.js) | 145 | Makes, shows and changes Puffcheek keys |
+| [public/account.js](public/account.js) | 357 | The account page |
+| [public/agents.js](public/agents.js) | 146 | Makes, shows and changes Puffcheek keys |
 | [public/dialogs.js](public/dialogs.js) | 194 | Windows, forms and copying |
 | [public/back.js](public/back.js) | 54 | Makes the back button close a popup first |
 | [public/motion.js](public/motion.js) | 141 | Everything that moves |
 | [public/fold.js](public/fold.js) | 89 | Opens and closes APIs and answers in the list |
-| [public/info.js](public/info.js) | 32 | The small cards that explain things |
-| [public/menu.js](public/menu.js) | 26 | The menu next to a button |
-| [public/tools.js](public/tools.js) | 107 | Dates, amounts and other small helpers |
+| [public/info.js](public/info.js) | 34 | The small cards that explain things |
+| [public/menu.js](public/menu.js) | 29 | The menu next to a button |
+| [public/tools.js](public/tools.js) | 109 | Dates, amounts and other small helpers |
 | [public/head.js](public/head.js) | 22 | Runs first, so nothing jumps while a page loads |
 | [live.ts](live.ts) | 84 | Compares this code with what's running |
 

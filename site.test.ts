@@ -16,10 +16,10 @@ import {
 	sealText,
 	sealVault,
 } from "./public/vault.js";
-import { site, viaOf } from "./site.ts";
+import { frontOf, site } from "./site.ts";
 import worker from "./worker.ts";
 
-const via = viaOf(site);
+const front = frontOf(site);
 const real = "real+key/123456";
 const month = 30 * 24 * 60 * 60 * 1000;
 
@@ -130,7 +130,7 @@ const bearer = (token: string, more = {}) => ({
 	headers: { Authorization: `Bearer ${token}`, ...more },
 });
 
-const series = `${via}/api.stlouisfed.org/fred/series?series_id=GDP`;
+const series = `${front}/api.stlouisfed.org/fred/series?series_id=GDP`;
 
 test("the real key goes where the API reads it, and nothing else changes", async () => {
 	const { add, hire } = await start();
@@ -144,11 +144,11 @@ test("the real key goes where the API reads it, and nothing else changes", async
 	);
 	expect(sent[0]?.headers.has("authorization")).toBeFalse();
 	const house = "api.company-information.service.gov.uk/company/1";
-	await ask(`${via}/${house}`, bearer(token));
+	await ask(`${front}/${house}`, bearer(token));
 	expect(sent[1]?.headers.get("authorization")).toBe(
 		`Basic ${btoa(`${real}:`)}`,
 	);
-	await ask(`${via}/www.courtlistener.com/api/rest/v4/`, bearer(token));
+	await ask(`${front}/www.courtlistener.com/api/rest/v4/`, bearer(token));
 	expect(sent[2]?.headers.get("authorization")).toBe(`Token ${real}`);
 });
 
@@ -161,7 +161,7 @@ test("an agent key works in the place the API's docs name, too", async () => {
 	expect(sent[0]?.url).toBe(
 		`https://api.stlouisfed.org/fred/series?series_id=GDP&api_key=${encodeURIComponent(real)}`,
 	);
-	await ask(`${via}/api.company-information.service.gov.uk/company/1`, {
+	await ask(`${front}/api.company-information.service.gov.uk/company/1`, {
 		headers: { Authorization: `Basic ${btoa(`${token}:`)}` },
 	});
 	expect(sent[1]?.headers.get("authorization")).toBe(
@@ -176,9 +176,9 @@ test("an agent can't have the real key put anywhere else", async () => {
 	await add("jina");
 	await add("github");
 	const attempts: [string, RequestInit][] = [
-		[`${via}/r.jina.ai/https://evil.com/?k=${token}`, bearer(token)],
+		[`${front}/r.jina.ai/https://evil.com/?k=${token}`, bearer(token)],
 		[`${series}&note=${token}`, bearer(token)],
-		[`${via}/api.stlouisfed.org/${token}`, {}],
+		[`${front}/api.stlouisfed.org/${token}`, {}],
 		[series, bearer(token, { "X-Note": token })],
 	];
 	for (const [url, init] of attempts)
@@ -186,7 +186,7 @@ test("an agent can't have the real key put anywhere else", async () => {
 	expect(sent).toEqual([]);
 	const body = JSON.stringify({ files: { a: { content: token } } });
 	for (const type of ["application/json", "APPLICATION/JSON", "text/plain"])
-		await ask(`${via}/api.github.com/gists`, {
+		await ask(`${front}/api.github.com/gists`, {
 			method: "POST",
 			...bearer(token, { "Content-Type": type }),
 			body,
@@ -342,22 +342,22 @@ test("a stored key opens only for the API it was sealed for", async () => {
 	await add("fred");
 	sqlite.query("UPDATE keys SET service = 'jina'").run();
 	await expect(
-		ask(`${via}/r.jina.ai/https://a.com`, bearer(token)),
+		ask(`${front}/r.jina.ai/https://a.com`, bearer(token)),
 	).rejects.toThrow();
 	expect(sent).toEqual([]);
 });
 
 test("an API that needs no key works without one, and gets none", async () => {
 	expect(
-		(await ask(`${via}/api.gleif.org/api/v1/lei-records?a=1`)).status,
+		(await ask(`${front}/api.gleif.org/api/v1/lei-records?a=1`)).status,
 	).toBe(200);
 	expect(sent[0]?.url).toBe("https://api.gleif.org/api/v1/lei-records?a=1");
 	const { add, hire } = await start();
 	const { token } = await hire();
-	await ask(`${via}/api.gleif.org/`, bearer(token));
+	await ask(`${front}/api.gleif.org/`, bearer(token));
 	expect(sent[1]?.headers.has("authorization")).toBeFalse();
 	await add("census");
-	await ask(`${via}/geocoding.geo.census.gov/geocoder/`, bearer(token));
+	await ask(`${front}/geocoding.geo.census.gov/geocoder/`, bearer(token));
 	expect(sent[2]?.url).toBe("https://geocoding.geo.census.gov/geocoder/");
 	expect(sqlite.query("SELECT count(*) AS n FROM calls").get()).toEqual({
 		n: 2,
@@ -380,12 +380,12 @@ test("nothing is sent without a needed key, or outside the catalog", async () =>
 		"/api.gleif.org@evil.com/",
 		"/api.gleif.org%2f.evil.com/",
 	])
-		expect((await ask(via + path, bearer(token))).status).toBe(404);
+		expect((await ask(front + path, bearer(token))).status).toBe(404);
 	expect(sent).toEqual([]);
 });
 
 test("a host that's listed with a path is only reached under that path", async () => {
-	const raw = `${via}/raw.githubusercontent.com`;
+	const raw = `${front}/raw.githubusercontent.com`;
 	expect((await ask(`${raw}/cisagov/kev-data/main/a.json`)).ok).toBeTrue();
 	for (const path of [
 		"/someone/else/main/a.html",
@@ -443,7 +443,7 @@ test("redirects aren't followed, and come back through us without the key", asyn
 		return (await ask(series, bearer(token))).headers.get("location");
 	};
 	expect(await location(`/v2?a=1&api_key=${encodeURIComponent(real)}`)).toBe(
-		`${via}/api.stlouisfed.org/v2?a=1&api_key=${token}`,
+		`${front}/api.stlouisfed.org/v2?a=1&api_key=${token}`,
 	);
 	expect(
 		await location(`https://elsewhere.com/?k=${encodeURIComponent(real)}`),
@@ -457,7 +457,7 @@ test("both keys of an API that has two are filled in, and hidden again", async (
 	await add("porkbun", "pk1_first:sk1_second:part");
 	reply = () => new Response("saw pk1_first and sk1_second:part");
 	const response = await ask(
-		`${via}/api.porkbun.com/api/json/v3/ping`,
+		`${front}/api.porkbun.com/api/json/v3/ping`,
 		bearer(token),
 	);
 	expect(sent[0]?.headers.get("x-api-key")).toBe("pk1_first");
@@ -470,7 +470,7 @@ test("Podcast Index calls are signed on the way", async () => {
 	const { token } = await hire();
 	await add("podcast-index", "THEKEY12:thesecret");
 	await ask(
-		`${via}/api.podcastindex.org/api/1.0/podcasts/trending`,
+		`${front}/api.podcastindex.org/api/1.0/podcasts/trending`,
 		bearer(token),
 	);
 	const headers = sent[0]?.headers;
@@ -490,7 +490,7 @@ test("one shared key serves every API that takes it, and no other", async () => 
 	expect(sharing.length).toBeGreaterThan(5);
 	await add("api-data-gov");
 	for (const api of sharing) {
-		await ask(`${via}/${api.call.replace("$KEY", token)}`);
+		await ask(`${front}/${api.call.replace("$KEY", token)}`);
 		expect(sent.at(-1)?.url).toInclude(encodeURIComponent(real));
 	}
 	expect((await ask(series, bearer(token))).status).toBe(401);
@@ -501,11 +501,11 @@ test("an answer can't act as part of our site", async () => {
 		new Response("<script>", {
 			headers: { "Set-Cookie": "a=1", "Content-Type": "text/html" },
 		});
-	const response = await ask(`${via}/web.archive.org/web/2020/x`);
+	const response = await ask(`${front}/web.archive.org/web/2020/x`);
 	expect(response.headers.get("content-security-policy")).toBe("sandbox");
 	expect(response.headers.has("set-cookie")).toBeFalse();
 	expect(response.headers.get("content-type")).toBe("text/html");
-	const opened = await ask(`${via}/web.archive.org/web/2020/x`, {
+	const opened = await ask(`${front}/web.archive.org/web/2020/x`, {
 		headers: { "Sec-Fetch-Mode": "navigate" },
 	});
 	expect(opened.headers.get("content-type")).toInclude("text/plain");
@@ -516,7 +516,7 @@ test("an answer can't act as part of our site", async () => {
 
 test("who's calling isn't passed on, and a tool's default name is replaced", async () => {
 	const seen = async (headers: Record<string, string>) => {
-		await ask(`${via}/api.gleif.org/`, { headers });
+		await ask(`${front}/api.gleif.org/`, { headers });
 		return Object.fromEntries(sent.at(-1)?.headers ?? []);
 	};
 	const headers = await seen({
@@ -537,8 +537,8 @@ test("who's calling isn't passed on, and a tool's default name is replaced", asy
 test("calls are forgotten after 30 days", async () => {
 	const { hire } = await start();
 	const { token } = await hire();
-	await ask(`${via}/api.gleif.org/`, bearer(token));
-	await ask(`${via}/api.fdic.gov/banks/`, bearer(token));
+	await ask(`${front}/api.gleif.org/`, bearer(token));
+	await ask(`${front}/api.fdic.gov/banks/`, bearer(token));
 	sqlite
 		.query("UPDATE calls SET at = ? WHERE service = 'gleif'")
 		.run(Date.now() - month - 1);
@@ -803,7 +803,7 @@ const sharing = async (cents = 1000, cap?: number) => {
 			borrower.manage("PUT", `borrows/${service}`, { most }),
 		call: (more = {}) => ask(series, { ...bearer(token), ...more }),
 		search: (more = {}, path = "api.exa.ai/search") =>
-			ask(`${via}/${path}`, {
+			ask(`${front}/${path}`, {
 				method: "POST",
 				body,
 				...bearer(token, { "Content-Type": "application/json" }),
@@ -1008,7 +1008,7 @@ test("usage is read from the answer or its headers, and otherwise counts as one"
 	await share("another-key-12", "serpapi", 2000, 10_000);
 	await allow("companyenrich", 10_000);
 	await allow("serpapi", 10_000);
-	const get = (path: string) => ask(`${via}/${path}`, bearer(token));
+	const get = (path: string) => ask(`${front}/${path}`, bearer(token));
 	const company = "api.companyenrich.com/v2/companies/enrich?domain=a.com";
 	reply = () => new Response("{}", { headers: { "X-Credit-Cost": "3" } });
 	expect((await get(company)).status).toBe(200);
@@ -1469,7 +1469,7 @@ test("the database alone can't open a shared key, and without the secret nothing
 		(await ask(site + path, { headers: { Accept: "text/html" } })).text();
 	expect(await page("/")).not.toInclude("data-alone");
 	env.SHARE_KEY = undefined;
-	expect(await page("/")).toInclude("<html data-alone");
+	expect(await page("/")).toMatch(/<html[^>]* data-alone/);
 	expect((await call()).status).toBe(401);
 	expect((await lender.read()).shares).toBeNull();
 	expect((await share()).status).toBe(400);
@@ -1503,7 +1503,14 @@ test("agents get the guide, people get the site", async () => {
 	}
 	expect(guide).not.toInclude("$KEY");
 	expect(await (await ask(`${site}/`)).text()).toBe(guide);
-	for (const path of ["/", "/login", "/new", "/account", "/how", "/terms"]) {
+	for (const path of [
+		"/",
+		"/login",
+		"/new",
+		"/account",
+		"/security",
+		"/terms",
+	]) {
 		const response = await ask(site + path, {
 			headers: { Accept: "text/html" },
 		});
@@ -1517,7 +1524,7 @@ test("addresses that moved still lead somewhere", async () => {
 		(await ask(site + path, { headers: { Accept: "text/html" } })).headers.get(
 			"location",
 		);
-	expect(await lead("/security")).toBe(`${site}/how`);
+	expect(await lead("/how")).toBe(`${site}/security`);
 	expect(await lead("/credits?paid")).toBe(`${site}/account?paid`);
 	expect(await lead("/fred")).toBe(`${site}/#fred`);
 });
@@ -1551,7 +1558,7 @@ test("a claim link hands a key over once, and the database can't open it", async
 	const stored = JSON.stringify(sqlite.query("SELECT * FROM claims").all());
 	expect(stored).not.toInclude(token);
 	expect(stored).not.toInclude(claim.slice(-43));
-	const link = `${site}/claim/${claim.slice(-43)}`;
+	const link = `${front}/claim/${claim.slice(-43)}`;
 	const looked = await ask(link);
 	expect(looked.status).toBe(405);
 	const said = await looked.text();
@@ -1581,7 +1588,7 @@ test("a key can ask what it may do, and nothing about the account", async () => 
 	await search();
 	const { token } = await borrower.hire(300, true);
 	const about = async (key: string) =>
-		(await ask(`${site}/api/key`, bearer(key))).json();
+		(await ask(`${front}/key`, bearer(key))).json();
 	expect(await about(token)).toEqual({
 		apis_with_a_key: apis
 			.filter((api) => ["socrata", "exa"].includes(holderOf(api)))
@@ -1593,7 +1600,7 @@ test("a key can ask what it may do, and nothing about the account", async () => 
 	sqlite.exec("UPDATE tokens SET cap = NULL");
 	expect((await about(token)).dollars_left).toBe(9.5);
 	for (const wrong of ["", borrower.key, makeKey("key")])
-		expect((await ask(`${site}/api/key`, bearer(wrong))).status).toBe(401);
+		expect((await ask(`${front}/key`, bearer(wrong))).status).toBe(401);
 });
 
 test("a key only changes things when its owner said so", async () => {
@@ -1602,7 +1609,7 @@ test("a key only changes things when its owner said so", async () => {
 	for (const service of ["github", "slack", "notion", "openai", "porkbun"])
 		await add(service, "the-key-1:the-key-2");
 	const attempt = (method: string, address: string) =>
-		ask(`${via}/${address}`, {
+		ask(`${front}/${address}`, {
 			method,
 			...bearer(token, { "X-HTTP-Method-Override": "DELETE" }),
 		});
@@ -1640,18 +1647,66 @@ test("a key only changes things when its owner said so", async () => {
 		expect((await attempt(method, address)).status).toBe(200);
 });
 
-test("every button on a page has an icon, and none that ends a window does", async () => {
-	for (const path of ["/", "/account", "/how", "/nothing-here"]) {
+test("every button has an icon", async () => {
+	for (const path of ["/", "/account", "/security", "/nothing-here"]) {
 		const page = await (
 			await ask(site + path, { headers: { Accept: "text/html" } })
 		).text();
 		const buttons = (html: string) =>
 			html.match(/<(a|button)[^>]*class="button .*?<\/\1>/gs) ?? [];
-		const ends = page.match(/<div class="choices">.*?<\/div>/gs) ?? [];
-		for (const button of ends.flatMap(buttons))
-			expect(button).not.toInclude("<svg");
-		const open = page.replaceAll(/<dialog.*?<\/dialog>/gs, "");
-		for (const button of buttons(open)) expect(button).toInclude("<svg");
-		expect(buttons(open).length).toBeGreaterThan(3);
+		for (const button of buttons(page)) expect(button).toMatch(/<(svg|img)/);
+		expect(buttons(page).length).toBeGreaterThan(8);
 	}
+});
+
+test("the padlock says what GitHub found, and hides when that's old", async () => {
+	const page = async () =>
+		(await ask(site, { headers: { Accept: "text/html" } })).text();
+	const github = (conclusion: string, at: number) => {
+		reply = ({ url }) =>
+			url.startsWith("https://api.github.com/")
+				? Response.json({
+						workflow_runs: [
+							{ conclusion, updated_at: new Date(at).toISOString() },
+						],
+					})
+				: new Response("ok");
+		return worker.scheduled(undefined, env);
+	};
+	expect(await page()).not.toInclude('class="chip');
+	await github("success", Date.now() - 12 * 60_000);
+	env = { ...env };
+	const good = await page();
+	expect(good).toInclude("12 min ago. They match.");
+	expect(good).toInclude('class="chip good"');
+	await github("failure", Date.now() - 3 * 60 * 60_000);
+	env = { ...env };
+	const wrong = await page();
+	expect(wrong).toInclude("3 hours ago. They didn't match");
+	expect(wrong).toInclude("Not verified");
+	expect(wrong).not.toInclude("chip good");
+	await github("success", Date.now() - 25 * 60 * 60_000);
+	env = { ...env };
+	expect(await page()).not.toInclude('class="chip');
+	reply = () => new Response("busy", { status: 403 });
+	await worker.scheduled(undefined, env);
+	expect(sqlite.query("SELECT count(*) AS n FROM checks").get()).toEqual({
+		n: 1,
+	});
+});
+
+test("calls, claims and key details have one address, and the site has another", async () => {
+	const { hire, add } = await start();
+	const { token } = await hire();
+	await add("fred");
+	expect((await ask(`${front}/`)).headers.get("content-type")).toInclude(
+		"text/",
+	);
+	expect(await (await ask(`${front}/`)).text()).toStartWith("# Puffcheek");
+	expect((await ask(`${front}/key`, bearer(token))).status).toBe(200);
+	expect((await ask(`${site}/key`, bearer(token))).status).toBe(404);
+	const claim = `/claim/${"a".repeat(43)}`;
+	expect((await ask(front + claim, { method: "POST" })).status).toBe(410);
+	expect((await ask(site + claim, { method: "POST" })).status).toBe(404);
+	expect(front).toBe("https://api.puffcheek.com");
 });

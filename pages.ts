@@ -6,19 +6,18 @@ import {
 	type Holder,
 	holders,
 	lentCalls,
-	queryOf,
 	risks,
 } from "./apis.ts";
-import { emblem, glyph } from "./icons.ts";
+import { headline, lost } from "./art.ts";
+import { glyph } from "./icons.ts";
 import { freePerDay } from "./shares.ts";
-import { compared, email, name, repository, site, viaOf } from "./site.ts";
+import { compared, email, name, repository } from "./site.ts";
 import {
 	button,
 	copyButton,
 	dialog,
 	empty,
 	escaped,
-	icon,
 	info,
 	labelled,
 	layout,
@@ -34,79 +33,7 @@ import {
 const find = (ids: string[]) =>
 	ids.flatMap((id) => apis.find((api) => api.id === id) ?? []);
 
-const famous = find([
-	"github",
-	"stripe",
-	"openai",
-	"anthropic",
-	"slack",
-	"notion",
-	"cloudflare",
-	"youtube",
-	"gemini",
-	"hugging-face",
-	"firefox-addons",
-	"microsoft-partners",
-	"vs-code",
-	"wordpress-org",
-	"brave-search",
-	"hubspot",
-	"airtable",
-	"openstreetmap",
-	"y-combinator",
-	"ticketmaster",
-	"porkbun",
-	"mistral",
-]);
-
-const others = find([
-	"fred",
-	"companies-house",
-	"podcast-index",
-	"noaa-climate",
-	"wikidata",
-	"open-food-facts",
-	"sec",
-	"nyc-open-data",
-	"gleif",
-	"annuaire-entreprises",
-	"world-bank",
-	"bls",
-	"cfpb",
-	"usaspending",
-	"sam-gov",
-	"ted",
-	"socrata",
-	"federal-register",
-	"openfda",
-	"dailymed",
-	"findtreatment",
-	"crossref",
-	"orcid",
-	"endoflife",
-	"urlscan",
-	"cert-spotter",
-	"weather",
-	"arcgis",
-	"jina",
-	"jobsireland",
-]);
-
-const shuffled = <T>(list: T[]) =>
-	list
-		.map((one) => [Math.random(), one] as const)
-		.sort(([one], [two]) => one - two)
-		.map(([, one]) => one);
-
 const open = apis.filter(({ key }) => key !== "required").length;
-
-const wall = () =>
-	shuffled([...shuffled(famous).slice(0, 9), ...shuffled(others).slice(0, 9)])
-		.map(
-			(api) =>
-				`<a href="#${api.id}" aria-label="${api.name}" tabindex="-1">${icon(api, true)}</a>`,
-		)
-		.join("");
 
 const first = [
 	"github",
@@ -123,50 +50,23 @@ const first = [
 	"weather",
 ];
 
-const hero = () => `<section class="hero">
-<div class="wall">${wall()}</div>
-<h1>${apis.length} APIs.<br>One key.</h1>
-<p>${open} work right away. For the rest, add your own API keys. They stay encrypted.</p>
-<div class="actions">${setupButton}${button("outline", "See the APIs", { address: "#apis", picture: glyph("all") })}</div>
+const hero = `<section class="hero">
+<h1><span class="unseen">${apis.length} APIs. One key.</span>${headline(apis.length)}</h1>
+<div class="column pitch"><p>${open} work right away. For the rest, add your own API keys. They stay encrypted.</p>
+<div class="actions">${button("main", "See the APIs", { address: "#apis", picture: glyph("all") })}${setupButton}</div></div>
 </section>`;
 
-const via = viaOf(site).replace("https://", "");
+const sample = find(["stripe"]).map(exampleOf).join("");
 
-const shortOf = (api: Api) => exampleOf(api).split("&")[0] ?? "";
+const point = (title: string, about: string) =>
+	`<div><h2>${title}</h2><p>${about}</p></div>`;
 
-const breakable = (address: string) =>
-	address
-		.split(/(?<=[/?&])/)
-		.map(escaped)
-		.join("<wbr>");
-
-const addedTo = (api: Api) => {
-	const query = queryOf(api);
-	return query
-		? `${shortOf(api).includes("?") ? "&" : "?"}${query}=••••••••`
-		: ` ${api.header?.replace(/\$KEY:?/, "••••••••")}`;
-};
-
-const picks = find([
-	"fred",
-	"github",
-	"ticketmaster",
-	"noaa-climate",
-	"hugging-face",
-]);
-
-const flow = (title: string, about: string) => `<div class="flow">
-<div>${title}<p>${about}</p>
-<div class="picks" role="group" aria-label="Example">${picks.map((api, place) => `<button type="button" class="shape" aria-label="${api.name}" title="${api.name}" aria-pressed="${!place}">${icon(api, true)}</button>`).join("")}</div>
-</div>
-<div class="shows box shape">${picks.map((api, place) => `<dl${place ? ' class="away" inert' : ""}><dt>You call</dt><dd><code><em>${via}/</em><wbr>${breakable(shortOf(api))}</code></dd><dt>${api.name} gets</dt><dd><code>${breakable(shortOf(api))}<wbr><em>${escaped(addedTo(api))}</em></code></dd></dl>`).join("")}</div>
+const intro = `<div class="column panels out">
+<p class="address"><b><!--front-->/</b><wbr>${sample}</p>
+${point("Just follow their docs", "Copy a call from any API's docs, then put our address in front of it.")}
+${point("Your keys stay put", "Your agent carries our key. Yours stay encrypted with us.")}
+${point("Spare credits can earn", "Let others use a key at your price, or use theirs without a plan.")}
 </div>`;
-
-const intro = `<section class="column out">${flow("<h2>Call every API the same way</h2>", "Put our address in front of the API's. We add the API key to your request and return the answer.")}</section>
-<section class="column safe out">
-<div><h2>Your API keys are encrypted</h2><p>Your browser encrypts them before they're sent. We decrypt one only while a request needs it.</p></div>
-<div><h2>The code is open source</h2><p>After every release, <a class="link" href="/how#check">GitHub checks</a> that this site runs the published code.</p></div>
-</section>`;
 
 const all = button("outline", "See all APIs", {
 	picture: glyph("all"),
@@ -233,7 +133,7 @@ const amount = (label: string, name: string, value = "") =>
 
 const giving = `${dialog(
 	"giving",
-	'<div class="about"><img class="icon" alt="" width="192" height="192"><h2 id="giving-title"></h2></div>',
+	'<div class="about"><img class="icon" alt="" width="128" height="128"><h2 id="giving-title"></h2></div>',
 	`<p class="risk"></p>
 ${segments(
 	"whose",
@@ -264,7 +164,12 @@ ${amount("Most you pay", "most")}
 <p class="hint">You have <b class="funds"></b> in credits. <a class="link" href="/account?add">Add credits</a></p>
 </div>`,
 	"Save",
-	{ extra: button("outline wide", "Remove", { more: ' id="ungive" hidden' }) },
+	{
+		extra: button("outline wide", "Remove", {
+			picture: glyph("trash"),
+			more: ' id="ungive" hidden',
+		}),
+	},
 )}
 <template id="holders">${holders.map(about).join("")}</template>`;
 
@@ -273,7 +178,7 @@ export const homePage = () =>
 		title: `${name}: ${apis.length} APIs, one key`,
 		about: `One key for ${apis.length} APIs. ${open} work right away. Your own API keys stay encrypted. Open source.`,
 		here: "/",
-		body: `${hero()}
+		body: `${hero}
 ${intro}
 ${directory()}
 ${giving}
@@ -291,6 +196,7 @@ const buying = dialog(
 ${amount("Or another amount", "other", "5")}
 <dl class="sum"><div><dt>Credits</dt><dd></dd></div><div><dt>Fee, 10% + $0.30</dt><dd></dd></div><div><dt>Total before VAT</dt><dd></dd></div></dl>`,
 	"Continue to Stripe",
+	{ picture: glyph("card") },
 );
 
 const replacing = dialog(
@@ -310,36 +216,36 @@ export const accountPage = () =>
 		body: `<div class="door in" id="failed" hidden>${empty("Your account didn't load", " ", button("main", "Try again", { picture: glyph("replace") }))}</div>
 <div class="column page in" id="account">
 <div class="top"><h1>Account</h1>${button("outline small", "Log out", { picture: glyph("leave"), more: ' id="leave"' })}</div>
+<section class="sums money"><dl>
+<div><dt>Credits${info("credits", "credits", "Credits pay for calls with someone else's key. Your own API keys never use them. When others use a key of yours, you earn credits.")}</dt><dd id="balance"></dd></div>
+<div><dt>Spent this month</dt><dd id="spent"></dd></div>
+<div class="shared"><dt>Earned this month</dt><dd id="earned"></dd></div>
+</dl>${button("outline small", "Add credits", { picture: glyph("plus"), more: ' id="buy"' })}</section>
 <section id="tokens">
-<div class="top"><h2>${name} keys</h2>${info("tokens", `${name} keys`, "Each key works with every API here. Use a separate one for each app or AI agent, so you can revoke it without affecting the others.")}${button("main small new-token", "New key", { picture: glyph("plus") })}</div>
+<div class="top"><h2>${name} keys</h2>${info("tokens", `${name} keys`, "Each one works with every API here. Give each app or agent its own, so you can revoke one and keep the rest.")}${button("main small new-token", "New key", { picture: glyph("plus") })}</div>
 <table class="table">
 <thead><tr><th>Name</th><th>Last used</th><th class="money">Spent this month</th><th></th></tr></thead>
 <tbody id="token-list"></tbody>
 </table>
 </section>
-<div id="no-tokens" hidden>${empty("Create your first key", "It works with every API here.", button("main new-token", "Create a key", { picture: glyph("plus") }))}</div>
+<section id="no-tokens" hidden>${empty("Make your first key", "One key for your agent or app. It works with every API here.", button("main new-token", "New key", { picture: glyph("plus") }))}</section>
 <section>
-<div class="top"><h2>API keys</h2>${info("keys", "API keys", `Keys from other companies, like Stripe or Exa. They stay encrypted. Only your calls use them, unless you let others use one.`)}${button("outline small", "Add a key", { address: "/#apis", picture: glyph("plus") })}</div>
+<div class="top"><h2>API keys</h2>${info("keys", "API keys", "Keys from other companies, like Stripe or Exa. They stay encrypted, and only your calls use them, unless you let others use one.")}${button("outline small", "Add a key", { address: "/#apis", picture: glyph("plus") })}</div>
 <ul class="lines" id="key-list"></ul>
 <p id="no-keys">None yet. ${open} APIs work without one.</p>
 </section>
-<section id="calls" hidden>
-<div class="top"><h2>Latest calls</h2>${info("calls", "latest calls", "We keep this list for 30 days. We don't store your requests or the answers. Calls that cost credits also appear under Credits.")}</div>
-<ul class="lines tight-lines" id="call-list"></ul>
-</section>
-<section class="money">
-<div class="top"><h2>Credits</h2>${info("credits", "credits", "Credits pay for calls with someone else's key. Calls with your own API keys cost no credits. When others use your key, you earn credits.")}${button("outline small", "Add credits", { picture: glyph("plus"), more: ' id="buy"' })}</div>
-<p class="balance" id="balance"></p>
-<ul class="lines" id="ledger"></ul>
+<section id="activity" hidden>
+<div class="top"><h2>Activity</h2>${info("activity", "activity", "We keep calls here for 30 days, but never what you asked or what the API answered.")}</div>
+<ul class="lines" id="activity-list"></ul>
 </section>
 <section>
-<div class="top"><h2>Ways to log in</h2>${info("logins", "ways to log in", "Set up both, so you can still log in if you lose one. We can't reset them for you.")}${button("outline small", "New passkey", { picture: glyph("plus"), more: ' id="add-passkey"' })}</div>
+<div class="top"><h2>Logging in</h2>${info("logins", "logging in", "Set up both, so you can still log in if you lose one. We can't reset them for you.")}${button("outline small", "New passkey", { picture: glyph("plus"), more: ' id="add-passkey"' })}</div>
 <ul class="lines" id="logins"></ul>
+<ul class="lines"><li class="shape"><span><b>Delete account</b><small>Your keys, notes and credits go with it.</small></span>${button("outline small", "Delete", { picture: glyph("trash"), more: ' id="erase"' })}</li></ul>
 </section>
-<section class="top"><h2>Delete account</h2>${button("outline small", "Delete", { picture: glyph("trash"), more: ' id="erase"' })}</section>
 <template id="token"><table><tbody><tr class="shape"><th scope="row"><b></b><small><i></i><i class="tail"></i></small></th><td></td><td class="money"></td><td>${copyButton("outline small tight")}${button("outline small tight", "Edit", { picture: glyph("pencil") })}</td></tr></tbody></table></template>
 <template id="line"><li class="shape"><span><b></b><small></small></span></li></template>
-<template id="key-line"><li class="shape"><img class="icon" alt="" width="192" height="192"><span><b></b><small></small></span>${button("outline small tight", "Edit", { picture: glyph("pencil") })}</li></template>
+<template id="key-line"><li class="shape"><img class="icon" alt="" width="128" height="128"><span><b></b><small></small></span>${button("outline small tight", "Edit", { picture: glyph("pencil") })}</li></template>
 <template id="login-line"><li class="shape"><span><b></b><small></small></span>${button("outline small", "Replace", { picture: glyph("replace") })}${button("outline small", "Remove", { picture: glyph("trash") })}</li></template>
 ${buying}
 ${replacing}
@@ -347,171 +253,74 @@ ${giving}
 </div>`,
 	});
 
-const code = (path: string) =>
-	link(path.replace("public/", ""), `${repository}/blob/main/${path}`);
+const points: [title: string, text: string, look?: string][] = [
+	[
+		"Your agents never see them",
+		`They get a ${name} key instead. You can revoke it at any time.`,
+	],
+	[
+		"We open a key only for your call",
+		"Our server needs the real one for a moment, to send it to that API.",
+	],
+	[
+		"Keys you lend are different",
+		"Our server can open those by itself, because you aren't there to do it.",
+		"shared",
+	],
+	[
+		"Keep a second way to log in",
+		"We can't reset your login, so set up both a passkey and a password.",
+	],
+];
 
-const outside = (label: string, address: string, picture: string) =>
-	button("outline small", label, { address, picture });
-
-const facts = (
-	title: string,
-	about: string,
-	list: { name: string; about: string; end?: string; look?: string }[],
-	id = "",
-) => `<section class="facts"${id && ` id="${id}"`}>
-<div><h2>${title}</h2><p>${about}</p></div>
-<ul class="lines">${list.map(({ name, about, end = "", look = "" }) => `<li class="${`shape ${look}`.trim()}"><span><b>${name}</b><small>${about}</small></span>${end}</li>`).join("")}</ul>
-</section>`;
-
-const no = '<span class="good">No</span>';
-
-export const howPage = () =>
+export const securityPage = () =>
 	layout({
-		title: `How it works - ${name}`,
-		about: "How a call works, and what happens to your API keys.",
-		here: "/how",
+		title: `Security - ${name}`,
+		about: "What happens to your API keys, and how to check it.",
+		here: "/security",
 		body: `<article class="column page">
-${flow("<h1>How it works</h1>", "You send a request to an API through us. We add your API key to it, and return what the API answers.")}
-${facts(
-	"Who can see your API keys",
-	"Your browser encrypts them before they're sent to us.",
-	[
-		{
-			name: "Your apps and AI agents",
-			about: `They use a ${name} key instead.`,
-			end: no,
-		},
-		{
-			name: "Someone with a copy of our database",
-			about:
-				"The keys in it are encrypted, and it doesn't hold what decrypts them.",
-			end: no,
-		},
-		{
-			name: "Us",
-			about: "Our server decrypts a key while a request needs it.",
-			end: "<span>During a call</span>",
-		},
-		{
-			name: "The API",
-			about: "It receives its own key. No other API does.",
-			end: "<span>Yes</span>",
-		},
-		{
-			name: "Us, for keys others can use",
-			about: "You aren't there to decrypt them, so our server can.",
-			end: "<span>Yes</span>",
-			look: "shared",
-		},
-	],
-)}
-${facts(
-	"Check it yourself",
-	"You don't have to take our word for it.",
-	[
-		{
-			name: "Read the code",
-			about: "It's public, and it doesn't depend on any packages.",
-			end: outside("Source", repository, emblem("github")),
-		},
-		...(compared
-			? [
-					{
-						name: "Compare it with this site",
-						about: "GitHub does that after every release.",
-						end: outside(
-							"Results",
-							`${repository}/actions/workflows/live.yml`,
-							glyph("check"),
-						),
-					},
-				]
-			: []),
-		{
-			name: "Run it yourself",
-			about: "Deploy a copy to your own Cloudflare account.",
-			end: outside(
-				"Deploy",
-				`https://deploy.workers.cloudflare.com/?url=${repository}`,
-				glyph("copy"),
-			),
-		},
-		{
-			name: "Report a vulnerability",
-			about: "Please report it privately, so we can fix it first.",
-			end: outside(
-				"Report",
-				`${repository}/security/advisories/new`,
-				glyph("pencil"),
-			),
-		},
-	],
-	"check",
-)}
-${facts("What we store", "We don't ask for your name or email.", [
-	{
-		name: "Encrypted",
-		about: `Your API keys, ${name} keys and notes.`,
-	},
-	{
-		name: "Not encrypted",
-		about:
-			"Your favorites, limits and payments. For 30 days, which APIs you called, when, and whether it worked.",
-	},
-	{
-		name: "Not stored",
-		about: "Your requests and the answers.",
-	},
-	{
-		name: "Payments",
-		about: "Stripe stores your name and email, and we can see them there.",
-		look: "money",
-	},
-	{
-		name: "IP addresses",
-		about: "We and Cloudflare, our host, use them to prevent abuse.",
-	},
-])}
-${facts(
-	"Known risks",
-	"No system is perfect. These are the limits of this one.",
-	[
-		{
-			name: `A leaked ${name} key`,
-			about:
-				"Anyone who has it can make calls until you revoke it. Use a separate key for each app.",
-		},
-		{
-			name: "API keys with broad access",
-			about: `A ${name} key can do whatever the API key can. Use API keys with few permissions.`,
-		},
-		{
-			name: "APIs that repeat your key",
-			about: "We remove the key from answers, but only in its usual forms.",
-		},
-		{
-			name: "Calls with someone else's key",
-			about:
-				"The key's owner may see your request in their account with the API.",
-			look: "shared",
-		},
-		{
-			name: "Changes to our code",
-			about:
-				"Whoever runs a server can change it. The checks above make that hard to hide.",
-		},
-		{
-			name: "Losing your login",
-			about: "We can't restore access. Set up both a passkey and a password.",
-		},
-	],
-)}
-<section class="facts">
-<div><h2>The encryption</h2></div>
-<p>Your browser creates a random vault key and encrypts each API key with it, using AES-256-GCM. The vault key is itself encrypted with your passkey or password, and with each ${name} key. When you make a call, your ${name} key decrypts the vault key, and the vault key decrypts the API key. The code is in ${code("public/vault.js")} and ${code("proxy.ts")}.</p>
-</section>
+<div class="lead"><h1>Security</h1><p>Your browser encrypts each API key before sending it. A copy of our database can't open it. That takes your login, or one of your ${name} keys.</p></div>
+<dl class="points">${points.map(([title, text, look = ""]) => `<div${look && ` class="${look}"`}><dt>${title}</dt><dd>${text}</dd></div>`).join("")}</dl>
+<section class="proof" id="check"><h2>Check it yourself</h2><p>The code is public.${compared ? " After every release, GitHub compares it with what runs here." : ""}</p><div>${compared ? button("outline small", "Latest check", { address: `${repository}/actions/workflows/live.yml`, picture: glyph("check") }) : ""}${button("outline small", "Deploy your own", { address: `https://deploy.workers.cloudflare.com/?url=${repository}`, picture: '<img class="logo" src="/logos/cloudflare.webp" alt="">' })}${button("outline small", "Report a problem", { address: `${repository}/security/advisories/new`, picture: glyph("pencil") })}</div></section>
 </article>`,
 	});
+
+const terms: [title: string, text: string, look?: string][] = [
+	[
+		"Calls",
+		"We pass your calls on and add your keys. Each API's own terms apply too.",
+	],
+	[
+		"Credits",
+		'$1 of credits pays for $1 of calls. Adding credits costs <span class="whole">10% + $0.30</span>, plus VAT if it applies. Stripe is the seller.',
+		"money",
+	],
+	[
+		"Refunds",
+		`Write to ${link(email, `mailto:${email}`)} within 14 days, with your receipt. You get back what you haven't used, and its share of the fee.`,
+		"money",
+	],
+	[
+		"Someone else's key",
+		`You pay at most the price you agreed to, and at most $0.50 a call. The owner may see your requests. Free APIs stop at ${freePerDay} calls a day.`,
+		"shared",
+	],
+	[
+		"Your key, used by others",
+		"Only do this if you're allowed to. If the company blocks your key, that's your risk. You earn credits, which we can't pay out.",
+		"shared",
+	],
+	[
+		"Taking a key down",
+		`Write to ${link(email, `mailto:${email}`)}. We can stop others from using any key, at any time.`,
+		"shared",
+	],
+	[
+		"Your data",
+		"For 30 days we keep which APIs you called and when, never what you asked or got back. If you add credits, Stripe shows us your name and email. We and Cloudflare, our host, use IP addresses to stop abuse.",
+	],
+	["No guarantees", "This site can go down, and APIs change."],
+];
 
 export const termsPage = () =>
 	layout({
@@ -520,15 +329,7 @@ export const termsPage = () =>
 		here: "/terms",
 		body: `<article class="column page">
 <h1>Terms</h1>
-<div class="terms">
-<section><h2>What we do</h2><p>We send your calls to other companies' APIs and add your keys. Each company's own terms apply too.</p></section>
-<section><h2>What you pay</h2><p>$1 of credits pays for $1 of calls. When you add credits, you also pay a fee of <span class="whole">10% + $0.30</span>, and VAT if it applies. Stripe sells you the credits and sends the receipt.</p></section>
-<section class="shared"><h2>If you use someone else's key</h2><p>You pay the price that the owner or the API asks, up to $0.50 a call. Those credits go to the owner, who may see your requests. Some APIs are free, up to ${freePerDay} calls a day.</p></section>
-<section><h2>Refunds</h2><p>Write to ${link(email, `mailto:${email}`)} within 14 days, and include your Stripe receipt. We refund the credits you haven't used, and their share of the fee.</p></section>
-<section class="shared"><h2>If others can use your key</h2><p>Do this only with your own key, and only if you're allowed to. The company can block your key, and that risk is yours. Calls stop at your monthly limit. You earn credits, up to $0.50 a call. We can't pay them out.</p></section>
-<section class="shared"><h2>If a key shouldn't be here</h2><p>Write to ${link(email, `mailto:${email}`)} and say which API it's for. We can stop others from using any key, at any time.</p></section>
-<section><h2>No guarantees</h2><p>This site can go down, and APIs change. You use it as it is.</p></section>
-</div>
+<dl class="terms">${terms.map(([title, text, look = ""]) => `<div${look && ` class="${look}"`}><dt>${title}</dt><dd>${text}</dd></div>`).join("")}</dl>
 </article>`,
 	});
 
@@ -536,5 +337,5 @@ export const missingPage = () =>
 	layout({
 		title: `Not found - ${name}`,
 		about: "This page doesn't exist.",
-		body: `<div class="door">${empty("Page not found", "This page doesn't exist.", button("main", "See all APIs", { address: "/#apis", picture: glyph("all") }), "h1")}</div>`,
+		body: `<div class="door">${lost()}${empty("Page not found", "The address may have a typo.", button("main", "See all APIs", { address: "/#apis", picture: glyph("all") }), "h1")}</div>`,
 	});

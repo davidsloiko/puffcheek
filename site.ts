@@ -10,8 +10,8 @@ export const repository = "https://github.com/davidsloiko/puffcheek";
 
 export const compared: boolean = true;
 
-export const viaOf = (origin: string) =>
-	origin === site ? site.replace("://", "://via.") : origin;
+export const frontOf = (origin: string) =>
+	origin === site ? site.replace("://", "://api.") : origin;
 
 export const scripts = [
 	"head.js",

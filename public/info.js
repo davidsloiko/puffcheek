@@ -1,6 +1,8 @@
 import { backCloses } from "./back.js";
 import { all } from "./tools.js";
 
+for (const card of all(".pop")) backCloses(card);
+
 for (const button of all(".info")) {
 	const card = button.popoverTargetElement;
 	let passing = false;
