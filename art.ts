@@ -18,7 +18,7 @@ const drawing = (look: string, box: string, inside: string) =>
 export const holder = drawing(
 	"holder",
 	"400 62 1130 956",
-	`<path d="${key}"/><path stroke="var(--main)" stroke-width="18" paint-order="stroke" d="${body}"/>${cheekSpot}`,
+	`<path d="${key}"/><clipPath id="grip"><path d="M400 300H700V400H400Z"/></clipPath><use href="#body" clip-path="url(#grip)" stroke="var(--main)" stroke-width="18"/><path id="body" d="${body}"/>${cheekSpot}`,
 );
 
 export const lost = drawing("lost", "276 100 960 918", `<path d="${reader}"/>`);

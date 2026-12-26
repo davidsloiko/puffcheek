@@ -633,6 +633,7 @@ header {
 }
 
 footer {
+	position: relative;
 	padding-block: 1.75rem;
 	background: var(--fill);
 	color: var(--soft);
@@ -731,12 +732,15 @@ main {
 	flex-direction: column;
 }
 
+html:has(.hero) {
+	overflow-x: clip;
+}
+
 .hero {
 	position: relative;
 	display: flex;
 	align-items: center;
 	min-height: clamp(30rem, 37vw, 43rem);
-	overflow: clip;
 	background: var(--main);
 	color: #fff;
 }
@@ -786,8 +790,8 @@ main {
 .hamster {
 	--from: max(var(--gutter), (100% - 62.5rem) / 2);
 	position: absolute;
-	right: 0;
-	bottom: 0;
+	right: -1px;
+	bottom: -1px;
 	width: min(100% - var(--from) - 28rem, 40vw, 50rem);
 	fill: #fff;
 }
@@ -2177,7 +2181,7 @@ form > .turns {
 		position: static;
 		width: calc(100% - var(--gutter));
 		max-width: 31rem;
-		margin: auto 0 0 auto;
+		margin: auto -1px -1px auto;
 	}
 
 	.lost {
