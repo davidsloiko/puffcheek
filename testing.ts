@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, spyOn } from "bun:test";
+import { afterEach, beforeEach, mock, spyOn } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import type { Environment, Statement } from "./environment.ts";
 import { cent, dollar } from "./public/prices.js";
@@ -32,8 +32,6 @@ export type World = {
 };
 
 export const world = {} as World;
-
-const upstream = spyOn(globalThis, "fetch");
 
 const databaseOn = (sqlite: Database) => {
 	const prepare = (
@@ -83,14 +81,17 @@ export const startOver = () => {
 			trips: 0,
 			reply: () => new Response("ok"),
 		});
-		upstream.mockImplementation((async (url: string, init: RequestInit) => {
+		spyOn(globalThis, "fetch").mockImplementation((async (
+			url: string,
+			init: RequestInit,
+		) => {
 			const request = new Request(url, init);
 			world.sent.push(request);
 			return world.reply(request);
 		}) as unknown as typeof fetch);
 	});
 	afterEach(() => {
-		upstream.mockReset();
+		mock.restore();
 	});
 };
 

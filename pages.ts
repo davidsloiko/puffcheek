@@ -320,7 +320,7 @@ const terms: [title: string, text: string, look?: string][] = [
 	],
 	[
 		"Your data",
-		"For 30 days we keep which APIs you called and when, never what you asked or got back. If you add credits, Stripe shows us your name and email. We and Cloudflare, our host, use IP addresses to stop abuse.",
+		"For 30 days we keep which APIs you called and when, never what you asked or got back. After that, only when each key was last used. If you add credits, Stripe shows us your name and email. We and Cloudflare, our host, use IP addresses to stop abuse.",
 	],
 	["No guarantees", "This site can go down, and APIs change."],
 ];
