@@ -8,10 +8,11 @@ export const email = "david@sloiko.com";
 
 export const repository = "https://github.com/davidsloiko/puffcheek";
 
-export const compared: boolean = true;
-
 export const frontOf = (origin: string) =>
 	origin === site ? site.replace("://", "://api.") : origin;
+
+export const homeOf = (origin: string) =>
+	origin === frontOf(site) ? site : origin;
 
 export const scripts = [
 	"head.js",
@@ -33,5 +34,5 @@ export const scripts = [
 	"account.js",
 	"vault.js",
 	"passkey.js",
-	"fee.js",
+	"prices.js",
 ];

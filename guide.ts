@@ -1,12 +1,6 @@
-import {
-	type Api,
-	apis,
-	categories,
-	exampleOf,
-	lentCalls,
-	risks,
-} from "./apis.ts";
+import { type Api, apis, categories, risks } from "./apis.ts";
 import { costHeader } from "./borrow.ts";
+import { apiCalled, exampleOf, lentCalls } from "./catalog.ts";
 import { frontOf, keyVariable, name } from "./site.ts";
 
 const signs = (api: Api) =>
@@ -44,7 +38,7 @@ Write the call as the API's own docs say, with two changes:
 1. Put ${frontOf(origin)}/ in front of the host, in place of https://.
 2. Send the ${name} key as "Authorization: Bearer", in place of the API's key.
 
-${curl(apis.find(({ id }) => id === "fred") as Api, origin)}
+${curl(apiCalled("fred") as Api, origin)}
 
 Each API below has a page with its docs, hosts and a call that works, such as ${origin}/fred. Errors say what's wrong and where the user can fix it. The ${costHeader} header says what a call cost in dollars, if someone else's key was used.
 

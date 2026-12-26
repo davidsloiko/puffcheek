@@ -1,16 +1,15 @@
-import {
-	type Api,
-	apis,
-	categories,
-	type Holder,
-	holders,
-	lentCalls,
-	risks,
-} from "./apis.ts";
+import { type Api, apis, categories, risks } from "./apis.ts";
 import { holder, lost } from "./art.ts";
-import { emblem, glyph } from "./icons.ts";
-import { freePerDay } from "./shares.ts";
-import { compared, email, name, repository } from "./site.ts";
+import { type Holder, holders, lentCalls } from "./catalog.ts";
+import { emblem, type Glyph, glyph } from "./icons.ts";
+import {
+	dollar,
+	fee,
+	freePerDay,
+	money,
+	mostPerCall,
+} from "./public/prices.js";
+import { email, name, repository } from "./site.ts";
 import {
 	button,
 	copyButton,
@@ -18,9 +17,11 @@ import {
 	empty,
 	escaped,
 	info,
+	isOurs,
 	labelled,
 	layout,
 	link,
+	type Place,
 	panel,
 	row,
 	saving,
@@ -64,23 +65,32 @@ const all = button("outline", "See all APIs", {
 	more: " data-all",
 });
 
-const own = (id: string) => (id === "stars" || id === "keys" ? "in" : "");
-
 const directory = () => {
 	const place = ({ id }: Api) =>
 		first.includes(id) ? first.indexOf(id) : first.length;
-	const views = [
-		["all", "All"],
-		["stars", "Favorites"],
-		["keys", "Keys added"],
-		...categories.map((category) => [category, category]),
-	] as [string, string][];
+	const views: {
+		id: string;
+		label: string;
+		picture: Glyph;
+		look?: string;
+		more?: string;
+	}[] = [
+		{ id: "all", label: "All", picture: "all", more: ' data-last="out"' },
+		{ id: "stars", label: "Favorites", picture: "stars", look: "in" },
+		{
+			id: "keys",
+			label: "Keys added",
+			picture: "key",
+			look: "in",
+			more: ' data-last="in"',
+		},
+		...categories.map((id) => ({ id, label: id, picture: id })),
+	];
 	const sorted = [...apis].sort((one, two) => place(one) - place(two));
-	const picture = (id: string) => glyph(id === "keys" ? "key" : id);
 	return `<section class="directory column" id="apis">
 <div class="side">
-<div class="field shape">${glyph("search")}<input id="search" type="search" aria-label="Search APIs, or paste a key" placeholder="Search or paste a key" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span id="held" hidden></span><button type="button" class="tool" id="clear" aria-label="Clear" hidden>${glyph("close")}</button><label class="choice"><select id="choice" aria-label="Show">${views.map(([id, label]) => `<option value="${id}" class="${own(id)}">${label}</option>`).join("")}</select>${glyph("down")}</label></div>
-<nav class="views" aria-label="Show"><i class="pill shape"></i>${views.map(([id, label]) => `<button type="button" data-view="${id}"${id === "keys" ? ' data-last="in"' : id === "all" ? ' data-last="out"' : ""} aria-pressed="${id === "all"}" class="${`shape ${own(id)}`.trim()}">${picture(id)}${label}</button>`).join("")}</nav>
+<div class="field shape">${glyph("search")}<input id="search" type="search" aria-label="Search APIs, or paste a key" placeholder="Search or paste a key" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><span id="held" hidden></span><button type="button" class="tool" id="clear" aria-label="Clear" hidden>${glyph("close")}</button><label class="choice"><select id="choice" aria-label="Show">${views.map(({ id, label, look = "" }) => `<option value="${id}" class="${look}">${label}</option>`).join("")}</select>${glyph("down")}</label></div>
+<nav class="views" aria-label="Show"><i class="pill shape"></i>${views.map(({ id, label, picture, look = "", more = "" }) => `<button type="button" data-view="${id}"${more} aria-pressed="${id === "all"}" class="${`shape ${look}`.trim()}">${glyph(picture)}${label}</button>`).join("")}</nav>
 </div>
 <div>
 <p id="said" hidden></p>
@@ -96,11 +106,12 @@ ${sorted.map((api, index) => row(api, index < 12)).join("\n")}
 };
 
 const about = (holder: Holder) => {
-	const { id, name, users, getKey, pair, required, risk, priced } = holder;
+	const { id, name, users, first, getKey, pair, required, risk, priced } =
+		holder;
 	const data = {
 		id,
 		name,
-		icon: users[0]?.id,
+		icon: first.id,
 		get: getKey,
 		pair: pair?.join("|"),
 		covers: users.length > 1 ? String(users.length) : "",
@@ -122,6 +133,8 @@ const amount = (label: string, name: string, value = "") =>
 		{ before: "<span>$</span>" },
 	);
 
+const most = money(mostPerCall);
+
 const giving = `${dialog(
 	"giving",
 	'<div class="about"><img class="icon" alt="" width="128" height="128"><h2 id="giving-title"></h2></div>',
@@ -140,7 +153,7 @@ ${labelled("API key", 'type="password" name="one" placeholder="Paste it here"')}
 ${labelled("Secret", 'type="password" name="two" placeholder="Paste it here"', { more: " hidden" })}
 <p class="hint get">No key yet? <a class="link" target="_blank" rel="noreferrer"></a></p>
 <div class="lending shared">
-${toggle("lend", "Let others use it", "Other people's calls go through your key and use up your plan. They never see the key. You earn credits for what they use, up to $0.50 a call, and calls stop at your limit. The cheapest key is used first. Not sure what to ask? Divide what you pay by the credits you get. Our server can open this key by itself, so it also works while you're away.")}
+${toggle("lend", "Let others use it", `Other people's calls go through your key and use up your plan. They never see the key. You earn credits for what they use, up to ${most} a call, and calls stop at your limit. The cheapest key is used first. Not sure what to ask? Divide what you pay by the credits you get. Our server can open this key by itself, so it also works while you're away.`)}
 <div class="lent" hidden>
 <div class="pair">${amount("Price", "price")}${amount("Monthly limit", "cap", "10")}</div>
 <p class="hint going"></p>
@@ -164,8 +177,8 @@ ${amount("Most you pay", "most")}
 )}
 <template id="holders">${holders.map(about).join("")}</template>`;
 
-export const homePage = () =>
-	layout({
+export const homePage = (place: Place) =>
+	layout(place, {
 		title: `${name}: ${apis.length} APIs, one key`,
 		about: `One key for ${apis.length} APIs. ${open} work right away. Your own API keys stay encrypted. Open source.`,
 		here: "/",
@@ -181,10 +194,10 @@ const buying = dialog(
 	`${segments(
 		"amount",
 		"Amount",
-		[5, 10, 25, 50].map((dollars) => [String(dollars), `$${dollars}`]),
+		[5, 10, 25, 50].map((dollars) => [String(dollars * dollar), `$${dollars}`]),
 	)}
 ${amount("Or another amount", "other", "5")}
-<dl class="sum"><div><dt>Credits</dt><dd></dd></div><div><dt>Fee, 10% + $0.30</dt><dd></dd></div><div><dt>Total before VAT</dt><dd></dd></div></dl>`,
+<dl class="sum"><div><dt>Credits</dt><dd></dd></div><div><dt>Fee, ${fee}</dt><dd></dd></div><div><dt>Total before VAT</dt><dd></dd></div></dl>`,
 	"Continue to Stripe",
 	{ picture: glyph("card") },
 );
@@ -198,8 +211,8 @@ ${saving}`,
 	{ look: "outline" },
 );
 
-export const accountPage = () =>
-	layout({
+export const accountPage = (place: Place) =>
+	layout(place, {
 		title: `Account - ${name}`,
 		about: "Your keys, your credits and how you log in.",
 		here: "/account",
@@ -263,15 +276,15 @@ const points: [title: string, text: string, look?: string][] = [
 	],
 ];
 
-export const securityPage = () =>
-	layout({
+export const securityPage = (place: Place) =>
+	layout(place, {
 		title: `Security - ${name}`,
 		about: "What happens to your API keys, and how to check it.",
 		here: "/security",
 		body: `<article class="column page">
 <div class="lead"><h1>Security</h1><p>Your browser encrypts each API key before sending it. A copy of our database can't open it. That takes your login, or one of your ${name} keys.</p></div>
 <dl class="points">${points.map(([title, text, look = ""]) => `<div${look && ` class="${look}"`}><dt>${title}</dt><dd>${text}</dd></div>`).join("")}</dl>
-<section class="proof" id="check"><h2>Check it yourself</h2><p>The code is public.${compared ? " After every release, GitHub compares it with what runs here." : ""}</p><div>${compared ? button("outline small", "Latest check", { address: `${repository}/actions/workflows/live.yml`, picture: glyph("check") }) : ""}${button("outline small", "Deploy your own", { address: `https://deploy.workers.cloudflare.com/?url=${repository}`, picture: '<img class="logo" src="/logos/cloudflare.webp" alt="">' })}${button("outline small", "Report a problem", { address: `${repository}/security/advisories/new`, picture: glyph("pencil") })}</div></section>
+<section class="proof" id="check"><h2>Check it yourself</h2><p>The code is public.${isOurs(place) ? " After every release, GitHub compares it with what runs here." : ""}</p><div>${isOurs(place) ? button("outline small", "Latest check", { address: `${repository}/actions/workflows/live.yml`, picture: glyph("check") }) : ""}${button("outline small", "Deploy your own", { address: `https://deploy.workers.cloudflare.com/?url=${repository}`, picture: '<img class="logo" src="/logos/cloudflare.webp" alt="">' })}${button("outline small", "Report a problem", { address: `${repository}/security/advisories/new`, picture: glyph("pencil") })}</div></section>
 </article>`,
 	});
 
@@ -282,7 +295,7 @@ const terms: [title: string, text: string, look?: string][] = [
 	],
 	[
 		"Credits",
-		'$1 of credits pays for $1 of calls. Adding credits costs <span class="whole">10% + $0.30</span>, plus VAT if it applies. Stripe is the seller.',
+		`$1 of credits pays for $1 of calls. Adding credits costs <span class="whole">${fee}</span>, plus VAT if it applies. Stripe is the seller.`,
 		"money",
 	],
 	[
@@ -292,7 +305,7 @@ const terms: [title: string, text: string, look?: string][] = [
 	],
 	[
 		"Someone else's key",
-		`You pay at most the price you agreed to, and at most $0.50 a call. The owner may see your requests. Free APIs stop at ${freePerDay} calls a day.`,
+		`You pay at most the price you agreed to, and at most ${most} a call. The owner may see your requests. Free APIs stop at ${freePerDay} calls a day.`,
 		"shared",
 	],
 	[
@@ -312,8 +325,8 @@ const terms: [title: string, text: string, look?: string][] = [
 	["No guarantees", "This site can go down, and APIs change."],
 ];
 
-export const termsPage = () =>
-	layout({
+export const termsPage = (place: Place) =>
+	layout(place, {
 		title: `Terms - ${name}`,
 		about: "What you pay for, and how to get it back.",
 		here: "/terms",
@@ -323,8 +336,8 @@ export const termsPage = () =>
 </article>`,
 	});
 
-export const missingPage = () =>
-	layout({
+export const missingPage = (place: Place) =>
+	layout(place, {
 		title: `Not found - ${name}`,
 		about: "This page doesn't exist.",
 		body: banner(

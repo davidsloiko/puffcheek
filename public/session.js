@@ -32,7 +32,8 @@ let parts = key ? readKey(key) : undefined;
 const markOf = (login) => login.slice(-12);
 try {
 	const kept = JSON.parse(sessionStorage.getItem("mine"));
-	if (key && kept?.of === markOf(key) && kept.wanted) {
+	const whole = Object.keys(nothing).every((part) => part in kept);
+	if (key && whole && kept.of === markOf(key)) {
 		mine = kept;
 		known = true;
 	}
@@ -51,17 +52,9 @@ export const change = (parts) => {
 	return draw();
 };
 
-let writes = 0;
-let writing = 0;
-
-export const api = async (method, path, body, { login, last } = {}) => {
-	const id = login ?? (await parts).id;
-	const changes = method !== "GET";
-	if (changes) {
-		writes++;
-		writing++;
-	}
+const send = async (method, path, body, { login, last }) => {
 	try {
+		const id = login ?? (await parts).id;
 		const response = await fetch(`/api/${path}`, {
 			method,
 			keepalive: Boolean(last),
@@ -90,15 +83,28 @@ export const api = async (method, path, body, { login, last } = {}) => {
 			),
 			{ status: 0 },
 		);
-	} finally {
-		if (changes) writing--;
 	}
+};
+
+let writes = 0;
+const writing = new Set();
+
+export const api = (method, path, body, options = {}) => {
+	const answer = send(method, path, body, options);
+	if (method === "GET") return answer;
+	writes++;
+	const ended = answer.then(
+		() => writing.delete(ended),
+		() => writing.delete(ended),
+	);
+	writing.add(ended);
+	return answer;
 };
 
 export const load = async () => {
 	const asked = key;
 	for (;;) {
-		while (writing) await new Promise((done) => setTimeout(done, 50));
+		while (writing.size) await Promise.all(writing);
 		const before = writes;
 		let found;
 		try {

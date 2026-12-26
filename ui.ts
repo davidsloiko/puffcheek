@@ -1,7 +1,14 @@
-import { type Api, exampleOf, holderOf } from "./apis.ts";
+import type { Api } from "./apis.ts";
 import { wordmark } from "./art.ts";
+import { exampleOf, holderOf } from "./catalog.ts";
 import { drawer, emblem, type emblems, glyph } from "./icons.ts";
-import { email, name, repository, scripts, site } from "./site.ts";
+import { email, frontOf, name, repository, scripts, site } from "./site.ts";
+
+export type Place = { home: string; free: boolean; alone: boolean };
+
+export const isOurs = ({ home }: Place) => home === site;
+
+export const checkSpot = "<!--check-->";
 
 export const escaped = (text: string) =>
 	text
@@ -183,21 +190,20 @@ ${toggle("changes", "Can change things", "Off, this key can only read from your 
 	},
 );
 
-export const layout = ({
-	title,
-	about,
-	here = "",
-	body,
-}: {
-	title: string;
-	about: string;
-	here?: string;
-	body: string;
-}) => {
+export const layout = (
+	place: Place,
+	{
+		title,
+		about,
+		here = "",
+		body,
+	}: { title: string; about: string; here?: string; body: string },
+) => {
+	const { home, free, alone } = place;
 	const page = (path: string, label: string) =>
 		link(label, path, "quiet", path === here ? ' aria-current="page"' : "");
 	return `<!DOCTYPE html>
-<html lang="en" data-session="out">
+<html lang="en" data-session="out" data-front="${frontOf(home)}"${free ? " data-free" : ""}${alone ? " data-alone" : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -206,7 +212,7 @@ export const layout = ({
 <meta name="description" content="${escaped(about)}">
 <meta property="og:title" content="${escaped(title)}">
 <meta property="og:description" content="${escaped(about)}">
-<meta property="og:image" content="${site}/preview.png">
+<meta property="og:image" content="${home}/preview.png">
 <meta name="twitter:card" content="summary_large_image">
 <title>${escaped(title)}</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -226,7 +232,7 @@ ${scripts
 ${drawer}
 <header class="column">
 <a class="brand" href="/"><img class="mark" src="/icon.svg" alt="" width="44" height="44">${wordmark}<span class="unseen">${name}</span></a>
-<nav aria-label="Main"><!--check-->${button("outline small out", "Log in", { address: "/login", picture: glyph("person"), more: ' data-enter="login"' })}${button("outline small in", "Account", { address: "/account", picture: glyph("person"), more: here === "/account" ? ' aria-current="page"' : "" })}</nav>
+<nav aria-label="Main">${isOurs(place) ? checkSpot : ""}${button("outline small out", "Log in", { address: "/login", picture: glyph("person"), more: ' data-enter="login"' })}${button("outline small in", "Account", { address: "/account", picture: glyph("person"), more: here === "/account" ? ' aria-current="page"' : "" })}</nav>
 </header>
 <main>
 ${body}

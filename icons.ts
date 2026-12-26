@@ -1,4 +1,4 @@
-const solids: Record<string, [on: string, off?: string]> = {
+const solids = {
 	all: [
 		'<path d="M5 5h4v4H5ZM15 5h4v4h-4ZM5 15h4v4H5ZM15 15h4v4h-4Z" stroke-width="2.6"/>',
 	],
@@ -81,7 +81,7 @@ const solids: Record<string, [on: string, off?: string]> = {
 		'<circle cx="12" cy="12" r="8.5"/>',
 		'<circle cx="12" cy="8" r=".5"/><path d="M12 12v4.3"/>',
 	],
-};
+} satisfies Record<string, [on: string, off?: string]>;
 
 const lines = {
 	search:
@@ -115,7 +115,9 @@ export const drawer = `<svg class="unseen" aria-hidden="true">${[
 	...Object.entries(lines).map(([id, inside]) => symbol(id, inside)),
 ].join("")}</svg>`;
 
-export const glyph = (id: string) =>
+export type Glyph = keyof typeof solids | keyof typeof lines;
+
+export const glyph = (id: Glyph) =>
 	`<svg class="glyph" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
 export const emblems = {

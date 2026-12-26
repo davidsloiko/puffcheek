@@ -20,7 +20,7 @@ export const risks = {
 		`Calls can change things in your ${name} account. Use a key with few permissions.`,
 };
 
-type Lend = {
+export type Lend = {
 	unit: "dollar" | "credit" | "call";
 	reads?: string[];
 	calls?: string[];
@@ -42,6 +42,7 @@ export type Api = {
 	second?: string;
 	accept?: string;
 	body?: string;
+	graphql?: true;
 	note?: string;
 	holder?: string;
 	pair?: [string, string];
@@ -52,11 +53,6 @@ export type Api = {
 	| { key?: undefined; getKey?: undefined }
 	| { key: "optional" | "required"; getKey: string }
 );
-
-const shared: Record<string, string> = {
-	"api-data-gov": "api.data.gov",
-	socrata: "Socrata",
-};
 
 export const apis: Api[] = [
 	{
@@ -2598,6 +2594,7 @@ export const apis: Api[] = [
 		header: "Authorization: $KEY",
 		call: "api.linear.app/graphql",
 		body: '{"query":"{ viewer { id name } }"}',
+		graphql: true,
 		risk: "changes",
 		ask: ["What's left in this cycle?"],
 	},
@@ -2795,63 +2792,3 @@ export const apis: Api[] = [
 		ask: ["What did NASA post today?"],
 	},
 ];
-
-export const holderOf = (api: Api) => api.holder ?? api.id;
-
-export const queryOf = (api: Api) => api.call.match(/[?&]([^=&]+)=\$KEY/)?.[1];
-
-export const exampleOf = (api: Api) => {
-	const [path = "", query = ""] = api.call.split("?");
-	const kept = query
-		.split("&")
-		.filter((part) => part && !part.includes("$KEY"));
-	return kept.length ? `${path}?${kept.join("&")}` : path;
-};
-
-const free = [
-	"companies-house",
-	"fred",
-	"census",
-	"api-data-gov",
-	"uspto",
-	"eia",
-];
-
-export const holders = [
-	...new Set(apis.filter(({ key }) => key).map(holderOf)),
-].map((id) => {
-	const users = apis.filter((api) => api.key && holderOf(api) === id);
-	const [first] = users as [Api, ...Api[]];
-	return {
-		id,
-		users,
-		name: shared[id] ?? first.name,
-		getKey: first.getKey ?? first.docs,
-		pair: first.pair,
-		risk: first.risk,
-		lend: first.lend,
-		priced:
-			first.lend?.unit ?? (free.includes(id) ? ("free" as const) : undefined),
-		required: users.some(({ key }) => key === "required"),
-	};
-});
-
-export type Holder = (typeof holders)[number];
-
-export const fits = (calls: string[], address: string) =>
-	calls.some((call) => {
-		const parts = call
-			.split("*")
-			.map((part) => part.replace(/[.?/]/g, (sign) => `\\${sign}`));
-		return new RegExp(`^${parts.join("[\\w/.-]*")}$`).test(address);
-	});
-
-export const onlyReads = (api: Api, address: string) =>
-	api.risk !== "changes" ||
-	(api.reads ? fits(api.reads, address) : /^(GET|HEAD) /.test(address));
-
-export const lentCalls = (api: Api) =>
-	api.lend?.calls ?? [`${api.body ? "POST" : "GET"} ${api.call.split("?")[0]}`];
-
-export const holderFor = (service: string) =>
-	holders.find(({ id }) => id === service);

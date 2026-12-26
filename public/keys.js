@@ -2,6 +2,18 @@ import { newToken } from "./agents.js";
 import { busy, startDialog, sure } from "./dialogs.js";
 import { enter } from "./entry.js";
 import { complain, flash, resize, settle, toast } from "./motion.js";
+import {
+	dollar,
+	freePerDay,
+	fullCents,
+	microsIn,
+	money,
+	mostPerCall,
+	prices,
+	shareCaps,
+	short,
+	within,
+} from "./prices.js";
 import { api, change, key, load, mine, seal, vaultNow } from "./session.js";
 import {
 	all,
@@ -10,13 +22,10 @@ import {
 	checkKey,
 	day,
 	fail,
-	fine,
-	money,
 	reason,
 	setLabel,
-	short,
 } from "./tools.js";
-import { pack } from "./vault.js";
+import { keyLabel, pack, partOf } from "./vault.js";
 
 const shapes = [
 	[/^(github_pat_|gh[opsu]_)/, ["github"]],
@@ -56,14 +65,7 @@ export const makeOne = {
 	run: () => newToken().catch((error) => complain(reason(error))),
 };
 
-const limits = [1, 10000];
-const prices = {
-	dollar: [0.01, 1],
-	credit: [0.0001, 0.5],
-	call: [0.0001, 0.5],
-};
 const units = { dollar: "$1 of use", credit: "credit", call: "call" };
-const least = 50;
 
 const dialog = at("giving");
 const form = dialog.firstElementChild;
@@ -76,15 +78,15 @@ let asked;
 let then;
 let lit;
 
-const amountIn = (input, [low, high], unit) => {
-	const amount = Number(input.value.replace(/[$\s]/g, "").replace(",", "."));
-	if (input.value && amount >= low && amount <= high)
-		return Math.round(amount * unit);
-	throw fail(`$${low} to $${high}`, fields.indexOf(boxOf(input)));
+const amountIn = (input, range, digits) => {
+	const micros = microsIn(input.value, digits);
+	if (within(micros, range)) return micros;
+	const { least, most } = range;
+	throw fail(`${short(least)} to ${short(most)}`, fields.indexOf(boxOf(input)));
 };
 
 const priceIn = (input, priced) =>
-	priced === "free" ? 0 : amountIn(input, prices[priced], 1000000);
+	priced === "free" ? 0 : amountIn(input, prices[priced], 6);
 
 const showMine = ({ id, name, priced }) => {
 	const share = find(mine.shares, id);
@@ -97,8 +99,8 @@ const showMine = ({ id, name, priced }) => {
 	part(".pair").hidden = isFree;
 	boxOf(price).querySelector("b").textContent = `Price per ${units[priced]}`;
 	const going = [
-		offer && `Others ask ${fine(offer.price)}.`,
-		want && `People pay up to ${fine(want.most)}.`,
+		offer && `Others ask ${money(offer.price, 6)}.`,
+		want && `People pay up to ${money(want.most, 6)}.`,
 	].filter(Boolean);
 	part(".going").hidden = isFree || !going.length;
 	part(".going").textContent = going.join(" ");
@@ -109,7 +111,7 @@ const showMine = ({ id, name, priced }) => {
 
 const showTheirs = ({ id, priced, calls }) => {
 	const offer = find(mine.offered, id);
-	const cents = Math.floor(mine.credits?.cents ?? 0);
+	const funds = mine.credits?.micros ?? 0;
 	const isFree = priced === "free";
 	const price = isLending()
 		? "It's free."
@@ -119,23 +121,23 @@ const showTheirs = ({ id, priced, calls }) => {
 		isFree
 			? price
 			: offer &&
-				`${offer.keys === 1 ? "One person lends" : `${offer.keys} people lend`} one. The lowest price is ${fine(offer.price)}.`,
+				`${offer.keys === 1 ? "One person lends" : `${offer.keys} people lend`} one. The lowest price is ${money(offer.price, 6)}.`,
 		"The key's owner may see your requests.",
 	]
 		.filter(Boolean)
 		.join(" ");
 	at("about-borrow").textContent = [
 		isFree
-			? "You can make 500 calls a day."
-			: "You pay for what a call uses, and at most $0.50 for one. Failed calls are free, unless the API charges for them. The cheapest key is used first.",
+			? `You can make ${freePerDay} calls a day.`
+			: `You pay for what a call uses, and at most ${money(mostPerCall)} for one. Failed calls are free, unless the API charges for them. The cheapest key is used first.`,
 		`It works for: ${calls}.`,
 	].join(" ");
 	boxOf(most).hidden = isFree;
 	boxOf(most).querySelector("b").textContent =
 		`Most you pay per ${units[priced]}`;
 	boxOf(most).nextElementSibling.hidden = isFree;
-	part(".funds").textContent = money(cents);
-	part(".theirs .link").hidden = cents >= least;
+	part(".funds").textContent = fullCents(funds);
+	part(".theirs .link").hidden = funds >= mostPerCall;
 };
 
 const show = () => {
@@ -184,7 +186,7 @@ const borrow = async ({ id, name, priced }) => {
 };
 
 const putKey = async (id, used, given) => {
-	const sealed = await seal(`key for ${id}`, given.join(":"));
+	const sealed = await seal(keyLabel(id), given.join(":"));
 	const scrambled = used.map((input, index) => {
 		input.type = "text";
 		return settle(input, sealed.slice(index * 9, 60), 560, (shown) => {
@@ -200,15 +202,15 @@ const putKey = async (id, used, given) => {
 };
 
 const putShare = async (id, terms) => {
-	const vault = pack(await vaultNow());
-	await api("PUT", `shares/${id}`, { vault, ...terms }).catch((error) => {
+	const part = pack(await partOf(await vaultNow(), keyLabel(id)));
+	await api("PUT", `shares/${id}`, { part, ...terms }).catch((error) => {
 		throw error.status === 400 ? fail(error.message) : error;
 	});
 	await load();
 };
 
 const termsNow = (priced) => ({
-	cap: priced === "free" ? null : amountIn(cap, limits, 100),
+	cap: priced === "free" ? null : amountIn(cap, shareCaps),
 	price: priceIn(price, priced),
 });
 
@@ -307,7 +309,7 @@ export const give = (id, { item, held = "", after, already } = {}) => {
 	const share = find(mine.shares, id);
 	const borrowed = find(mine.borrows, id);
 	const names = pair?.split("|") ?? ["API key"];
-	const plain = (micros) => fine(micros).slice(1);
+	const plain = (micros) => short(micros).slice(1);
 	open();
 	whose.value = borrowed && !held ? "theirs" : "mine";
 	part(".icon").src = item?.querySelector(".icon").src ?? `/logos/${icon}.webp`;
@@ -328,13 +330,13 @@ export const give = (id, { item, held = "", after, already } = {}) => {
 		? `Added ${day(own.added)}. Paste a new one`
 		: "Paste it here";
 	lend.checked = Boolean(share);
-	const usual = priced === "dollar" ? 1000000 : undefined;
+	const usual = priced === "dollar" ? dollar : undefined;
 	const low = find(mine.offered, id)?.price;
 	const ask = share?.price ?? low ?? find(mine.wanted, id)?.most ?? usual;
 	const pay = borrowed?.most ?? low ?? usual;
 	if (ask) price.value = plain(ask);
 	if (pay) most.value = plain(pay);
-	if (share?.cap) cap.value = short(share.cap).slice(1);
+	if (share?.cap) cap.value = plain(share.cap);
 	show();
 };
 

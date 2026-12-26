@@ -1,63 +1,114 @@
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
-import { inCents, lentThisMonth, mostPerCall, thisMonth } from "./billing.ts";
-import { type Environment, rows, run } from "./environment.ts";
-import { openText, sealText } from "./public/vault.js";
-
-export const freePerDay = 500;
+import type { Asked } from "./account.ts";
+import { holderFor } from "./catalog.ts";
+import { shareHasRoom } from "./credits.ts";
+import {
+	done,
+	type Environment,
+	incomplete,
+	minute,
+	problem,
+	rows,
+	run,
+	time,
+} from "./environment.ts";
+import { freePerDay, prices, shareCaps, within } from "./public/prices.js";
+import {
+	keyLabel,
+	openPart,
+	openText,
+	sealText,
+	unpack,
+} from "./public/vault.js";
+import { tryKey } from "./send.ts";
 
 export const canShare = (env: Environment) =>
 	Boolean(env.STRIPE_KEY && env.SHARE_KEY);
 
-const lock = (env: Environment) =>
+export const usable = `(refused IS NULL OR refused < ${time.now} - ${60 * minute}) AND rests < ${time.now}`;
+
+const secretOf = (env: Environment) =>
 	new Uint8Array(Buffer.from(env.SHARE_KEY ?? "", "base64url"));
 
 const label = (service: string, account: string) =>
 	`shared key for ${service} from ${account}`;
 
 const markOf = (env: Environment, service: string, key: string) =>
-	createHmac("sha256", lock(env)).update(`${service} ${key}`).digest("hex");
+	createHmac("sha256", secretOf(env)).update(`${service} ${key}`).digest("hex");
 
-export const isTaken = async (
+const isTaken = async (
 	env: Environment,
-	account: string,
 	service: string,
-	key: string,
-) =>
-	(
-		await rows(
-			env,
-			"SELECT 1 FROM shares WHERE service = ? AND mark = ? AND account != ?",
-			service,
-			markOf(env, service, key),
-			account,
-		)
-	).length > 0;
-
-const usable =
-	"(refused IS NULL OR refused < ?) AND rests < unixepoch() * 1000";
-
-const anHourAgo = () => Date.now() - 60 * 60 * 1000;
-
-export const saveShare = async (
-	env: Environment,
+	mark: string,
 	account: string,
-	service: string,
-	key: string,
-	cap: number | null,
-	price: number,
-) =>
-	run(
+) => {
+	const found = await rows(
+		env,
+		"SELECT 1 FROM shares WHERE service = ? AND mark = ? AND account != ?",
+		service,
+		mark,
+		account,
+	);
+	return found.length > 0;
+};
+
+export const shareKey = async ({ env, login, which, given, text }: Asked) => {
+	const { account } = login;
+	const holder = holderFor(which);
+	const part = text("part");
+	const { price } = given;
+	if (!canShare(env) || !holder?.priced || !part) return incomplete();
+	const cap = holder.priced === "free" ? null : given.cap;
+	if (!within(price, prices[holder.priced])) return incomplete();
+	if (cap !== null && !within(cap, shareCaps)) return incomplete();
+	const [held] = await rows<{ sealed: string }>(
+		env,
+		"SELECT sealed FROM keys WHERE account = ? AND service = ?",
+		account,
+		which,
+	);
+	const key =
+		held &&
+		(await openPart(unpack(part), keyLabel(which), held.sealed).catch(
+			() => undefined,
+		));
+	if (!key) return incomplete();
+	if (key.toUpperCase() === "DEMO_KEY")
+		return problem(400, "That's a public test key, not yours.");
+	const mark = markOf(env, which, key);
+	if (await isTaken(env, which, mark, account))
+		return problem(400, "Another account already shares that key.");
+	const { ok, busy } = await tryKey(holder.first, key);
+	if (busy)
+		return problem(502, `${holder.name} isn't answering. Try again later.`);
+	if (!ok) return problem(400, `${holder.name} doesn't accept that key.`);
+	await run(
 		env,
 		"INSERT INTO shares (account, service, sealed, mark, cap, price, added) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (account, service) DO UPDATE SET sealed = excluded.sealed, mark = excluded.mark, cap = excluded.cap, price = excluded.price, added = excluded.added, refused = NULL",
 		account,
-		service,
-		await sealText(lock(env), label(service, account), key),
-		markOf(env, service, key),
+		which,
+		await sealText(secretOf(env), label(which, account), key),
+		mark,
 		cap,
 		price,
 		Date.now(),
 	);
+	return done();
+};
+
+export const borrowKey = async ({ env, login, which, given }: Asked) => {
+	const priced = holderFor(which)?.priced;
+	if (!priced || !within(given.most, prices[priced])) return incomplete();
+	await run(
+		env,
+		"INSERT INTO borrows (account, service, most) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET most = excluded.most",
+		login.account,
+		which,
+		given.most,
+	);
+	return done();
+};
 
 type Found = {
 	account: string;
@@ -66,158 +117,106 @@ type Found = {
 	price: number;
 };
 
-const lenders = (env: Environment, service: string, found: Found[]) =>
-	found.map(({ account, sealed, refused, price }) => ({
+const lenderFrom = (
+	env: Environment,
+	service: string,
+	{ account, sealed, refused, price }: Found,
+) => {
+	const change = (set: string, where = "true", ...values: unknown[]) =>
+		rows(
+			env,
+			`UPDATE shares SET ${set} WHERE account = ?1 AND service = ?2 AND ${where} RETURNING 1`,
+			account,
+			service,
+			...values,
+		);
+	return {
 		account,
 		price,
-		dueForCheck: async () =>
-			(
-				await rows(
-					env,
-					"UPDATE shares SET checked = ?1 WHERE account = ?2 AND service = ?3 AND checked < ?1 - 60000 RETURNING 1",
-					Date.now(),
-					account,
-					service,
-				)
-			).length > 0,
-		accept: async () => {
-			if (refused)
-				await run(
-					env,
-					"UPDATE shares SET refused = NULL WHERE account = ? AND service = ?",
-					account,
-					service,
-				);
-		},
-		rest: () =>
-			run(
-				env,
-				"UPDATE shares SET rests = ? WHERE account = ? AND service = ?",
-				Date.now() + 60_000,
-				account,
-				service,
-			),
 		key: () =>
-			openText(lock(env), label(service, account), sealed).catch(
+			openText(secretOf(env), label(service, account), sealed).catch(
 				() => undefined,
 			),
-		refuse: () =>
-			run(
-				env,
-				"UPDATE shares SET refused = ? WHERE account = ? AND service = ? AND sealed = ?",
-				Date.now(),
-				account,
-				service,
-				sealed,
-			),
-	}));
+		dueForCheck: async () => {
+			const due = `checked < ${time.now} - ${minute}`;
+			return (await change(`checked = ${time.now}`, due)).length > 0;
+		},
+		accept: async () => {
+			if (refused) await change("refused = NULL");
+		},
+		rest: () => change(`rests = ${time.now} + ${minute}`),
+		refuse: () => change(`refused = ${time.now}`, "sealed = ?3", sealed),
+	};
+};
 
-export type Lender = ReturnType<typeof lenders>[number];
+export type Lender = ReturnType<typeof lenderFrom>;
 
-export const freeLendersOf = async (
+const lendersOf = async (
 	env: Environment,
 	service: string,
 	borrower: string,
-) =>
-	lenders(
+	rest: string,
+	...values: unknown[]
+) => {
+	const found = await rows<Found>(
 		env,
+		`SELECT account, sealed, refused, price FROM shares WHERE service = ? AND account != ? AND ${usable} ${rest}`,
 		service,
-		await rows<Found>(
-			env,
-			`SELECT account, sealed, refused, price FROM shares WHERE service = ? AND account != ? AND ${usable} ORDER BY random() LIMIT 3`,
-			service,
-			borrower,
-			anHourAgo(),
-		),
+		borrower,
+		...values,
 	);
+	return found.map((one) => lenderFrom(env, service, one));
+};
 
-export const paidLendersOf = async (
+export const freeLendersOf = (
+	env: Environment,
+	service: string,
+	borrower: string,
+) => lendersOf(env, service, borrower, "ORDER BY random() LIMIT 3");
+
+export const paidLendersOf = (
 	env: Environment,
 	service: string,
 	borrower: string,
 	most: number,
 ) =>
-	lenders(
+	lendersOf(
 		env,
 		service,
-		await rows<Found>(
-			env,
-			`SELECT account, sealed, refused, price FROM shares WHERE service = ? AND account != ? AND ${usable} AND cap * 10000 - ${lentThisMonth} >= ? AND price <= ? ORDER BY price, random() LIMIT 5`,
-			service,
-			borrower,
-			anHourAgo(),
-			thisMonth(),
-			mostPerCall,
-			most,
-		),
+		borrower,
+		`AND price <= ? AND ${shareHasRoom} ORDER BY price, random() LIMIT 5`,
+		most,
 	);
 
-export const sharesWorking = async (env: Environment, account: string) =>
-	(
-		await rows(
-			env,
-			`SELECT 1 FROM shares WHERE account = ? AND ${usable} LIMIT 1`,
-			account,
-			anHourAgo(),
-		)
-	).length > 0;
+export const isOffered = async (
+	env: Environment,
+	service: string,
+	account: string,
+) =>
+	canShare(env) &&
+	(await lendersOf(env, service, account, "LIMIT 1")).length > 0;
+
+export const isLending = async (env: Environment, account: string) => {
+	const found = await rows(
+		env,
+		`SELECT 1 FROM shares WHERE account = ? AND ${usable} LIMIT 1`,
+		account,
+	);
+	return found.length > 0;
+};
 
 export const countBorrow = async (
 	env: Environment,
 	account: string,
 	service: string,
-) =>
-	(
-		await rows(
-			env,
-			"INSERT INTO borrowed (account, service, day, calls) VALUES (?1, ?2, ?3, 1) ON CONFLICT DO UPDATE SET calls = calls + 1 WHERE calls < ?4 RETURNING 1",
-			account,
-			service,
-			Math.floor(Date.now() / 86_400_000),
-			freePerDay,
-		)
-	).length > 0;
-
-export const offeredTo = (env: Environment, account: string) =>
-	canShare(env)
-		? rows<{ service: string; price: number; keys: number }>(
-				env,
-				`SELECT service, min(price) AS price, count(*) AS keys FROM shares WHERE account != ? AND ${usable} GROUP BY service`,
-				account,
-				anHourAgo(),
-			)
-		: [];
-
-export const wantedBy = (env: Environment, account: string) =>
-	canShare(env)
-		? rows<{ service: string; most: number }>(
-				env,
-				"SELECT service, max(most) AS most FROM borrows WHERE account != ? AND (most = 0 OR (SELECT coalesce(sum(micros), 0) FROM ledger WHERE ledger.account = borrows.account) >= ?) GROUP BY service",
-				account,
-				mostPerCall,
-			)
-		: [];
-
-export const borrowsOf = (env: Environment, account: string) =>
-	rows<{ service: string; most: number }>(
+) => {
+	const counted = await rows(
 		env,
-		"SELECT service, most FROM borrows WHERE account = ?",
+		`INSERT INTO borrowed (account, service, day, calls) VALUES (?1, ?2, ${time.today}, 1)
+		ON CONFLICT DO UPDATE SET calls = calls + 1 WHERE calls < ?3 RETURNING 1`,
 		account,
+		service,
+		freePerDay,
 	);
-
-export const sharesOf = async (env: Environment, account: string) => {
-	if (!canShare(env)) return null;
-	const found = await rows<{
-		service: string;
-		refused: number | null;
-		cap: number | null;
-		price: number;
-		used: number;
-	}>(
-		env,
-		`SELECT service, refused, cap, price, ${lentThisMonth} AS used FROM shares WHERE account = ?`,
-		thisMonth(),
-		account,
-	);
-	return found.map(({ used, ...share }) => ({ ...share, used: inCents(used) }));
+	return counted.length > 0;
 };

@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { type Api, exampleOf, queryOf } from "./apis.ts";
+import type { Api } from "./apis.ts";
+import { exampleOf, queryOf } from "./catalog.ts";
 import { problem } from "./environment.ts";
 import { name, site } from "./site.ts";
 

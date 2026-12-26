@@ -1,5 +1,0 @@
-CREATE TABLE checks (
-	id INTEGER PRIMARY KEY CHECK (id = 1),
-	matches INTEGER NOT NULL,
-	at INTEGER NOT NULL
-);

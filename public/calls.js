@@ -3,8 +3,9 @@ import { busy, copyFrom } from "./dialogs.js";
 import { fold, holdPage } from "./fold.js";
 import { give, makeOne, needsKey } from "./keys.js";
 import { shake, toast } from "./motion.js";
+import { dollar, money } from "./prices.js";
 import { mine } from "./session.js";
-import { brand, fine, keyVariable, make, root } from "./tools.js";
+import { brand, keyVariable, make, root } from "./tools.js";
 
 const ours = CSS.highlights && new Highlight();
 if (ours) CSS.highlights.set("ours", ours);
@@ -175,7 +176,7 @@ export const startCall = (item, panel) => {
 		const { response, text, cut } = await send(item, sent);
 		const seconds = Math.max(0.1, (performance.now() - start) / 1000);
 		const cost = Number(response.headers.get(`${brand}-Cost`));
-		const paid = cost ? ` for ${fine(cost * 1000000)}` : "";
+		const paid = cost ? ` for ${money(cost * dollar, 6)}` : "";
 		const said = response.ok
 			? `${name} answered in ${seconds.toFixed(1)} s${paid}`
 			: `${name} answered with error ${response.status}`;

@@ -1,8 +1,4 @@
-import { type Environment, run } from "./environment.ts";
-
-const day = 24 * 60 * 60 * 1000;
-
-const month = 30 * day;
+import { type Environment, minute, sql, time } from "./environment.ts";
 
 export const noteCall = (
 	env: Environment,
@@ -10,21 +6,35 @@ export const noteCall = (
 	status: number,
 	token: { id: string; account: string },
 	micros: number,
-) =>
-	run(
-		env,
-		"INSERT INTO calls (account, token, service, status, micros, at) VALUES (?, ?, ?, ?, ?, ?)",
-		token.account,
-		token.id,
-		service,
-		status,
-		micros,
-		Date.now(),
-	);
+) => {
+	const now = Date.now();
+	return env.DB.batch([
+		sql(
+			env,
+			"INSERT INTO calls (account, token, service, status, micros, at) SELECT id, ?2, ?3, ?4, ?5, ?6 FROM accounts WHERE id = ?1",
+			token.account,
+			token.id,
+			service,
+			status,
+			micros,
+			now,
+		),
+		sql(env, "UPDATE tokens SET used = ? WHERE id = ?", now, token.id),
+	]);
+};
 
-export const forgetCalls = async (env: Environment) => {
-	await run(env, "DELETE FROM calls WHERE at < ?", Date.now() - month);
-	const yesterday = Math.floor(Date.now() / day) - 1;
-	await run(env, "DELETE FROM borrowed WHERE day < ?", yesterday);
-	await run(env, "DELETE FROM claims WHERE until < ?", Date.now());
+export const forgetOld = (env: Environment) => {
+	const now = Date.now();
+	const monthAgo = now - 30 * 24 * 60 * minute;
+	return env.DB.batch([
+		sql(env, "DELETE FROM calls WHERE at < ?", monthAgo),
+		sql(env, "DELETE FROM claims WHERE until < ?", now),
+		sql(env, `DELETE FROM borrowed WHERE day < ${time.today}`),
+		sql(env, `DELETE FROM spent WHERE month < ${time.month}`),
+		sql(
+			env,
+			`DELETE FROM earned WHERE at < ? AND day < ${time.month}`,
+			monthAgo,
+		),
+	]);
 };

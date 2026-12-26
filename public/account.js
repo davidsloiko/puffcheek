@@ -1,10 +1,18 @@
 import { editToken, keyCopied, newToken, readToken } from "./agents.js";
 import { leaveTo } from "./back.js";
 import { busy, copyFrom, showSecret, startDialog, sure } from "./dialogs.js";
-import { feeOn, least, most } from "./fee.js";
 import { give, holderOf } from "./keys.js";
 import { flash, toast } from "./motion.js";
 import { createPasskey } from "./passkey.js";
+import {
+	feeOn,
+	fullCents,
+	microsIn,
+	money,
+	short,
+	topups,
+	within,
+} from "./prices.js";
 import {
 	api,
 	change,
@@ -20,21 +28,16 @@ import {
 import {
 	all,
 	at,
-	centsIn,
 	clock,
 	copyOf,
 	day,
-	exact,
 	fail,
-	fine,
 	glyph,
 	make,
 	moment,
-	money,
 	reason,
 	sentence,
 	setLabel,
-	short,
 } from "./tools.js";
 import { makeKey, readKey, sealVault } from "./vault.js";
 
@@ -46,8 +49,10 @@ const lineOf = (title, about, ...ends) => {
 	return line;
 };
 
-const tokenLine = async (token) => {
-	const { key: whole, name } = await readToken(token);
+const exact = (micros) => money(micros, 4);
+
+const tokenLine = (token, held) => {
+	const { key: whole, name } = held;
 	const line = copyOf("token").querySelector("tr");
 	const [used, spent] = all("td", line);
 	const [copy, edit] = all("button", line);
@@ -70,7 +75,7 @@ const tokenLine = async (token) => {
 	copy.ariaLabel = `Copy ${name}`;
 	edit.ariaLabel = `Edit ${name}`;
 	copy.onclick = () => copyFrom(copy, whole, keyCopied);
-	edit.onclick = () => busy(edit, () => editToken(token, { key: whole, name }));
+	edit.onclick = () => editToken(token, held);
 	return line;
 };
 
@@ -87,7 +92,7 @@ const logoOf = (id) => {
 	return picture;
 };
 
-const callLine = (names, { service, name, token, status, micros, at: when }) =>
+const callLine = ({ service, name, token, status, micros, at: when }, names) =>
 	pictured(
 		logoOf(service),
 		name,
@@ -95,55 +100,52 @@ const callLine = (names, { service, name, token, status, micros, at: when }) =>
 		status < 400
 			? make(
 					"span",
-					micros ? `-${fine(micros)}` : "Worked",
+					micros ? `-${money(micros, 6)}` : "Worked",
 					micros ? "" : "good",
 				)
 			: make("span", `Error ${status}`, "bad"),
 	);
 
-const moneyLine = ({ what, service, cents, at: when }) =>
+const moneyLine = ({ what, service, micros, at: when }) =>
 	pictured(
 		service ? logoOf(holderOf(service).icon) : glyph("Money"),
 		service ? `${holderOf(service).name}, used by others` : what,
 		sentence(day(when)),
 		make(
 			"span",
-			`${cents > 0 ? "+" : ""}${exact(cents)}`,
-			cents > 0 ? "good" : "",
+			`${micros > 0 ? "+" : ""}${exact(micros)}`,
+			micros > 0 ? "good" : "",
 		),
 	);
 
 const drawActivity = (names) => {
-	const entries = mine.credits?.entries ?? [];
 	const lines = [
-		...mine.calls.map((call) => [call.at, callLine(names, call)]),
-		...entries
-			.filter(({ cents, what }) => cents > 0 || !what.endsWith(" calls"))
-			.map((entry) => [entry.at, moneyLine(entry)]),
+		...mine.calls.map((call) => [call, callLine]),
+		...(mine.credits?.entries ?? []).map((entry) => [entry, moneyLine]),
 	]
-		.sort(([one], [two]) => two - one)
-		.slice(0, 12);
-	at("activity-list").replaceChildren(...lines.map(([, line]) => line));
+		.sort(([one], [two]) => two.at - one.at)
+		.slice(0, 12)
+		.map(([entry, line]) => line(entry, names));
+	at("activity-list").replaceChildren(...lines);
 	at("activity").hidden = !lines.length;
 };
 
 const drawTokens = async () => {
-	const now = mine;
-	const lines = await Promise.all(now.tokens.map(tokenLine));
-	const named = await Promise.all(
-		now.tokens.map(async (token) => [token.id, (await readToken(token)).name]),
+	const { tokens } = mine;
+	const held = await Promise.all(tokens.map(readToken));
+	if (tokens !== mine.tokens) return;
+	at("token-list").replaceChildren(
+		...tokens.map((token, index) => tokenLine(token, held[index])),
 	);
-	if (now !== mine) return;
-	at("token-list").replaceChildren(...lines);
-	at("tokens").hidden = !lines.length;
-	at("no-tokens").hidden = lines.length > 0;
-	drawActivity(new Map(named));
+	at("tokens").hidden = !tokens.length;
+	at("no-tokens").hidden = tokens.length > 0;
+	drawActivity(new Map(tokens.map(({ id }, index) => [id, held[index].name])));
 };
 
 const drawCredits = () => {
 	if (!mine.credits) return;
-	const { cents, spent, earned } = mine.credits;
-	at("balance").textContent = money(Math.floor(cents));
+	const { micros, spent, earned } = mine.credits;
+	at("balance").textContent = fullCents(micros);
 	at("spent").textContent = exact(spent);
 	at("earned").textContent = exact(earned);
 };
@@ -269,25 +271,25 @@ const startBuying = () => {
 	const { other, amount } = form.elements;
 	const [credits, fee, total] = all("dd", form);
 	const add = () => {
-		const cents = centsIn(other.value);
-		const fits = cents >= least && cents <= most;
-		credits.textContent = fits ? money(cents) : "–";
-		fee.textContent = fits ? money(feeOn(cents)) : "–";
-		total.textContent = fits ? money(cents + feeOn(cents)) : "–";
+		const micros = microsIn(other.value);
+		const fits = within(micros, topups);
+		credits.textContent = fits ? money(micros) : "–";
+		fee.textContent = fits ? money(feeOn(micros)) : "–";
+		total.textContent = fits ? money(micros + feeOn(micros)) : "–";
 		for (const choice of amount)
-			choice.checked = Number(choice.value) * 100 === cents;
+			choice.checked = Number(choice.value) === micros;
 	};
 	other.addEventListener("input", add);
 	for (const choice of amount)
 		choice.addEventListener("change", () => {
-			other.value = choice.value;
+			other.value = short(choice.value).slice(1);
 			other.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 	const open = startDialog("buying", async () => {
-		const cents = centsIn(other.value);
-		if (!(cents >= least && cents <= most))
-			throw fail(`From ${short(least)} to ${short(most)}`);
-		const { url } = await api("POST", "topups", { cents });
+		const micros = microsIn(other.value);
+		if (!within(micros, topups))
+			throw fail(`From ${short(topups.least)} to ${short(topups.most)}`);
+		const { url } = await api("POST", "topups", { micros });
 		leaveTo(url);
 		await new Promise(() => {});
 	});
@@ -309,7 +311,7 @@ const paid = () => {
 	const now = last && Date.now() - last.at < 600000;
 	toast(
 		now
-			? `${money(last.cents)} added`
+			? `${money(last.micros)} added`
 			: "Stripe is still confirming your payment",
 	);
 };
@@ -329,8 +331,8 @@ export const startAccount = () => {
 	at("erase").onclick = () =>
 		sure(
 			"Delete your account?",
-			mine.credits?.cents > 0
-				? `This deletes your keys, your notes and ${money(mine.credits.cents)} in credits. You can't undo it.`
+			mine.credits?.micros > 0
+				? `This deletes your keys, your notes and ${fullCents(mine.credits.micros)} in credits. You can't undo it.`
 				: "This deletes your keys and notes. You can't undo it.",
 			"Delete",
 			async () => {

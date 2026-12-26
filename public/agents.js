@@ -1,22 +1,26 @@
 import { copyFrom, showSecret, startDialog, sure } from "./dialogs.js";
-import { flash, resize, toast } from "./motion.js";
+import { complain, flash, resize, toast } from "./motion.js";
+import { microsIn, short, tokenCaps, within } from "./prices.js";
 import { api, change, mine, seal, unseal, vaultNow } from "./session.js";
 import {
 	at,
 	brand,
-	centsIn,
 	fail,
 	keyVariable,
+	reason,
 	root,
 	setLabel,
-	short,
 } from "./tools.js";
 import { makeKey, readKey, sealClaim, sealVault } from "./vault.js";
 
 const label = "agent key";
 
-export const readToken = async ({ sealed }) =>
-	JSON.parse(await unseal(label, sealed));
+const opened = new Map();
+
+export const readToken = async ({ sealed }) => {
+	if (!opened.has(sealed)) opened.set(sealed, unseal(label, sealed));
+	return JSON.parse(await opened.get(sealed));
+};
 
 export const keyCopied = `Key copied. Save it as ${keyVariable}.`;
 
@@ -38,6 +42,7 @@ const hint = at("fresh").querySelector(".hint");
 let token;
 let before;
 let claim;
+let offered;
 
 const light = (id) => flash(document.querySelector(`[data-id="${id}"]`));
 
@@ -45,6 +50,16 @@ const offer = async () => {
 	const { id, lock } = await readKey(claim);
 	const sealed = await sealClaim(lock, before.key);
 	await api("POST", "claims", { id, token: token.id, sealed });
+};
+
+const offerOnce = async () => {
+	offered ??= offer();
+	try {
+		await offered;
+	} catch (error) {
+		offered = undefined;
+		complain(`The link in that prompt won't work. ${reason(error)}`);
+	}
 };
 
 const hand = () => {
@@ -62,11 +77,12 @@ for (const choice of who)
 
 const open = startDialog("naming", async () => {
 	const name = named.value.trim();
-	const cap = capped.value.trim() ? centsIn(capped.value) : null;
+	const cap = capped.value.trim() ? microsIn(capped.value) : null;
 	const may = changes.checked;
 	if (!name) throw fail("Give it a name");
-	if (cap !== null && !(cap >= 0)) throw fail("That isn't an amount", 1);
-	if (cap > 100000000) throw fail("Up to $1,000,000", 1);
+	if (Number.isNaN(cap)) throw fail("That isn't an amount", 1);
+	if (cap !== null && !within(cap, tokenCaps))
+		throw fail(`Up to ${short(tokenCaps.most)}`, 1);
 	const { id } = token;
 	const same = cap === token.cap && may === Boolean(token.changes);
 	if (name === before.name && same) return;
@@ -81,11 +97,11 @@ const open = startDialog("naming", async () => {
 	toast(`${name} saved`);
 });
 
-export const editToken = async (one, held, fresh = false) => {
+export const editToken = (one, held, fresh = false) => {
 	token = one;
 	before = held;
 	claim = makeKey("claim");
-	const ready = offer();
+	offered = undefined;
 	open();
 	at("naming-title").textContent = fresh ? "Your new key" : "Edit key";
 	at("fresh").hidden = !fresh;
@@ -97,11 +113,10 @@ export const editToken = async (one, held, fresh = false) => {
 	named.value = held.name;
 	capped.value = one.cap === null ? "" : short(one.cap).slice(1);
 	changes.checked = Boolean(one.changes);
-	if (fresh) {
-		who.value = "agent";
-		hand();
-	} else named.select();
-	await ready;
+	if (!fresh) return named.select();
+	who.value = "agent";
+	hand();
+	return offerOnce();
 };
 
 export const newToken = async () => {
@@ -127,7 +142,10 @@ export const newToken = async () => {
 	await editToken(made, held, true);
 };
 
-at("brief").onclick = () => copyFrom(at("brief"), withKey(claim), promptCopied);
+at("brief").onclick = () => {
+	void copyFrom(at("brief"), withKey(claim), promptCopied);
+	void offerOnce();
+};
 
 at("revoke").onclick = () => {
 	const { id } = token;

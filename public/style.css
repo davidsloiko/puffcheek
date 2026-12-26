@@ -170,8 +170,7 @@ a {
 	display: inline-block;
 }
 
-ul,
-ol {
+ul {
 	list-style: none;
 }
 
@@ -220,13 +219,8 @@ dt {
 	font-weight: 600;
 }
 
-i,
-em {
+i {
 	font-style: normal;
-}
-
-code {
-	font: 0.94em var(--mono);
 }
 
 [hidden],
@@ -619,12 +613,6 @@ code {
 	margin-right: -0.4375rem;
 }
 
-.box {
-	--round: 1.75rem;
-	--back: var(--fill);
-	padding: 1.625rem 1.75rem;
-}
-
 header,
 footer .column,
 footer nav,
@@ -735,26 +723,6 @@ nav {
 
 header nav {
 	gap: 1.25rem;
-}
-
-.link .logo {
-	flex: none;
-	width: 1rem;
-	height: 1rem;
-	margin-inline: 3px 0.25rem;
-	vertical-align: -2px;
-}
-
-.claude {
-	--tone: #b5532f;
-}
-
-.claude .logo {
-	color: #d97757;
-}
-
-.chatgpt {
-	--tone: var(--ink);
 }
 
 main {
@@ -967,9 +935,6 @@ main {
 	contain: layout style;
 	content-visibility: auto;
 	contain-intrinsic-height: auto 4.25rem;
-}
-
-.api {
 	scroll-margin-top: 1.5rem;
 }
 
@@ -1237,7 +1202,6 @@ main {
 	text-align: center;
 }
 
-.empty h1,
 .empty h2 {
 	max-width: 100%;
 	overflow-wrap: anywhere;
@@ -1464,16 +1428,6 @@ main {
 	padding: 0.3125rem;
 }
 
-.facts {
-	display: grid;
-	grid-template-columns: 21rem minmax(0, 1fr);
-	gap: 0.75rem 4rem;
-}
-
-.facts .lines {
-	margin-top: -0.625rem;
-}
-
 .terms > div:first-child {
 	margin-top: 0;
 }
@@ -1497,11 +1451,6 @@ main {
 .fine {
 	margin-top: 3.5rem;
 	text-wrap: pretty;
-}
-
-.facts li > :last-child:not(:first-child) {
-	flex: none;
-	font-weight: 500;
 }
 
 dialog {
@@ -2186,14 +2135,6 @@ form > .turns {
 		grid-template-columns: minmax(0, 1fr) 6rem 9.125rem 12.25rem;
 		column-gap: 0.75rem;
 	}
-
-	.facts {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.facts .lines {
-		margin-top: 0;
-	}
 }
 
 @media (width < 47.5em) {
@@ -2314,11 +2255,6 @@ form > .turns {
 
 	.wordmark {
 		height: 1.5rem;
-	}
-
-	.box {
-		margin-inline: calc(var(--out) * -1);
-		padding: 1.125rem var(--out);
 	}
 
 	.directory {

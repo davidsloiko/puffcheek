@@ -34,6 +34,7 @@ const save = (id, next) => {
 
 const saveNote = async (id, text) => {
 	if (!key || text === noteOf(id)) return draft(id);
+	const before = noteOf(id);
 	notes.set(id, text);
 	const { area, saved } = parts.get(id) ?? {};
 	try {
@@ -43,7 +44,7 @@ const saveNote = async (id, text) => {
 		if ((area?.value.trim() ?? text) === text) draft(id);
 		copied(saved);
 	} catch (error) {
-		notes.delete(id);
+		notes.set(id, before);
 		complain(`Your note isn't saved. ${reason(error)}`);
 	}
 };

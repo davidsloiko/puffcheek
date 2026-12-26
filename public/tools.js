@@ -78,32 +78,3 @@ export const clock = (time) =>
 	});
 
 export const moment = (time) => `${date(time)}, ${clock(time)}`;
-
-export const money = (cents) =>
-	(cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
-
-export const exact = (cents) =>
-	(cents / 100).toLocaleString("en-US", {
-		style: "currency",
-		currency: "USD",
-		maximumFractionDigits: 4,
-	});
-
-export const fine = (micros = 0) =>
-	(micros / 1000000).toLocaleString("en-US", {
-		style: "currency",
-		currency: "USD",
-		maximumFractionDigits: 6,
-	});
-
-export const short = (cents) => money(cents).replace(".00", "");
-
-export const centsIn = (text) => {
-	const plain = text.replace(/[$\s]/g, "");
-	const number = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(plain)
-		? plain.replaceAll(",", "")
-		: plain.replace(/,(?=\d{1,2}$)/, ".");
-	return /^\d+(\.\d{1,2})?$/.test(number)
-		? Math.round(Number(number) * 100)
-		: Number.NaN;
-};

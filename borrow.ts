@@ -1,30 +1,45 @@
-import { type Api, fits, holderOf, holders, lentCalls } from "./apis.ts";
-import { hold, mostPerCall } from "./billing.ts";
-import { type Environment, problem } from "./environment.ts";
+import type { Api, Lend } from "./apis.ts";
+import { fits, holderFor, holderOf, lentCalls } from "./catalog.ts";
+import {
+	type Borrower as Account,
+	hold,
+	type Left,
+	leftFor,
+} from "./credits.ts";
+import { type Environment, problem, rows } from "./environment.ts";
+import { freePerDay, money, mostPerCall } from "./public/prices.js";
 import { type Sent, send, tryKey } from "./send.ts";
 import {
 	countBorrow,
 	freeLendersOf,
-	freePerDay,
+	isLending,
 	type Lender,
 	paidLendersOf,
-	sharesWorking,
 } from "./shares.ts";
-import { name, site } from "./site.ts";
+import { name } from "./site.ts";
 
-type Borrower = { id: string; account: string; most: number };
+type Borrower = Account & { most: number };
 
-type Lend = NonNullable<Api["lend"]>;
+type Refused = { refused: Response };
 
-type Lent = {
-	refused?: Response;
-	answer?: Awaited<ReturnType<typeof send>>;
-	micros?: number;
-};
+type Lent =
+	| Refused
+	| {
+			refused?: undefined;
+			answer: Awaited<ReturnType<typeof send>>;
+			micros: number;
+	  };
 
 const longest = 100_000;
 
 export const costHeader = `${name}-Cost`;
+
+const refuse = (status: number, error: string): Refused => ({
+	refused: problem(status, error),
+});
+
+const allBusy = (api: Api) =>
+	refuse(429, `Everyone's ${api.name} keys are busy. Try again in a minute.`);
 
 const plainHeaders = (sent: Sent, names: string[]) => {
 	const headers = new Headers();
@@ -47,52 +62,50 @@ const stoppedWorking = async (
 	return !ok && !busy;
 };
 
-const allBusy = (api: Api) =>
-	problem(429, `Everyone's ${api.name} keys are busy. Try again in a minute.`);
-
-const borrowFree = async (env: Environment, borrower: Borrower, sent: Sent) => {
+const borrowFree = async (
+	env: Environment,
+	{ account }: Borrower,
+	sent: Sent,
+	home: string,
+): Promise<Lent | undefined> => {
 	const { api } = sent;
 	if (!/^(GET|HEAD)$/.test(sent.method)) return undefined;
 	const service = holderOf(api);
-	const lenders = await freeLendersOf(env, service, borrower.account);
+	const lenders = await freeLendersOf(env, service, account);
 	if (!lenders.length) return undefined;
-	if (!(await sharesWorking(env, borrower.account)))
-		return {
-			refused: problem(
-				401,
-				`To use someone else's ${api.name} key, let others use one of yours first, at ${site}/account. Or add your own at ${site}/#${api.id}.`,
-			),
-		};
-	if (!(await countBorrow(env, borrower.account, service)))
-		return {
-			refused: problem(
-				429,
-				`Someone else's ${api.name} key is good for ${freePerDay} calls a day. Add your own at ${site}/#${api.id} to make more.`,
-			),
-		};
+	if (!(await isLending(env, account)))
+		return refuse(
+			401,
+			`To use someone else's ${api.name} key, let others use one of yours first, at ${home}/account. Or add your own at ${home}/#${api.id}.`,
+		);
+	if (!(await countBorrow(env, account, service)))
+		return refuse(
+			429,
+			`Someone else's ${api.name} key is good for ${freePerDay} calls a day. Add your own at ${home}/#${api.id} to make more.`,
+		);
 	const headers = plainHeaders(sent, [
 		"accept",
 		"accept-language",
 		"user-agent",
 	]);
-	const [checked = api] = holders.find(({ id }) => id === service)?.users ?? [];
+	const checked = holderFor(service)?.first ?? api;
 	let busy = false;
 	for (const lender of lenders) {
 		const key = await lender.key();
 		if (!key) continue;
 		const answer = await send({ ...sent, headers, body: null }, key);
-		const { status } = answer.response;
+		const { ok, status, body } = answer.response;
 		const full = status === 429;
 		if (full || (await stoppedWorking(lender, checked, key, status))) {
-			await answer.response.body?.cancel();
+			await body?.cancel();
 			if (full) busy = true;
 			else await lender.refuse();
 			continue;
 		}
-		if (answer.response.ok) await lender.accept();
-		return { answer };
+		if (ok) await lender.accept();
+		return { answer, micros: 0 };
 	}
-	return busy ? { refused: allBusy(api) } : undefined;
+	return busy ? allBusy(api) : undefined;
 };
 
 const numberAt = (path: string, headers: Headers, answer: unknown) => {
@@ -121,27 +134,52 @@ const costOf = (
 		.map(Number)
 		.filter((found) => found >= 0);
 	if (said === undefined && unit === "dollar") return undefined;
-	return Math.round((said ?? Number(ok)) * price);
+	return Math.min(mostPerCall, Math.round((said ?? Number(ok)) * price));
 };
 
-const unfit = ({ api, method, host, path }: Sent, body: string) => {
+const unfit = (
+	{ api, method, host, path }: Sent,
+	body: string,
+	home: string,
+) => {
 	if (!fits(lentCalls(api), `${method} ${host}${path}`))
-		return problem(
+		return refuse(
 			403,
-			`Someone else's ${api.name} key only works for ${lentCalls(api).join(", ")}. Add your own at ${site}/#${api.id}.`,
+			`Someone else's ${api.name} key only works for ${lentCalls(api).join(", ")}. Add your own at ${home}/#${api.id}.`,
 		);
-	if (body.length > longest) return problem(413, "That's too big.");
+	if (body.length > longest) return refuse(413, "That's too big.");
 	if (method === "GET") return undefined;
 	try {
 		const tasks = [JSON.parse(body)].flat();
 		if (tasks.some((task) => task?.stream || task?.async || task?.subpages))
-			return problem(
+			return refuse(
 				400,
 				"With someone else's key, you can't use stream, async or subpages, because the cost has to stay known and small.",
 			);
 	} catch {
-		return problem(400, "Send the body as JSON.");
+		return refuse(400, "Send the body as JSON.");
 	}
+	return undefined;
+};
+
+const tooPoor = async (
+	env: Environment,
+	{ id }: Borrower,
+	{ api }: Sent,
+	home: string,
+) => {
+	const [left] = await rows<Left>(env, leftFor, id);
+	const most = money(mostPerCall);
+	if (!left || left.balance < mostPerCall)
+		return refuse(
+			402,
+			`You need at least ${most} in credits for ${api.name} calls. You only pay what a call costs. Add credits at ${home}/account.`,
+		);
+	if (left.allowed !== null && left.allowed < mostPerCall)
+		return refuse(
+			402,
+			`This ${name} key has less than ${most} left of its monthly limit. Raise it at ${home}/account.`,
+		);
 	return undefined;
 };
 
@@ -149,37 +187,35 @@ const borrowPaid = async (
 	env: Environment,
 	borrower: Borrower,
 	sent: Sent,
+	home: string,
 	lend: Lend,
-) => {
+): Promise<Lent | undefined> => {
 	const { api } = sent;
 	const service = holderOf(api);
-	const { account: own, most } = borrower;
-	const lenders = await paidLendersOf(env, service, own, most);
+	const { account, most } = borrower;
+	const lenders = await paidLendersOf(env, service, account, most);
 	if (!lenders.length) return undefined;
 	const body = await new Response(sent.body).text();
-	const refused = unfit(sent, body);
-	if (refused) return { refused };
+	const wrong = unfit(sent, body, home);
+	if (wrong) return wrong;
 	const headers = plainHeaders(sent, ["accept", "content-type", "user-agent"]);
 	let busy = false;
 	let last: Lent | undefined;
 	for (const lender of lenders) {
 		const key = await lender.key();
 		if (!key) continue;
-		const { account } = lender;
-		const held = await hold(
-			env,
-			borrower,
-			{ account, service },
-			`${api.name} calls`,
-		);
-		if (held.refused) return { refused: held.refused };
-		if (!held.settle) continue;
+		const held = await hold(env, borrower, lender.account, service);
+		if (!held) {
+			const poor = await tooPoor(env, borrower, sent, home);
+			if (poor) return last ?? poor;
+			continue;
+		}
 		const { response, ...rest } = await send(
 			{ ...sent, headers, body: body || null },
 			key,
 		);
 		const text = await response.text().catch(() => "");
-		const { status, statusText } = response;
+		const { ok, status, statusText } = response;
 		const full = status === 429;
 		const empty = status === 402 || lend.refused?.test(text);
 		if (full || empty || (await stoppedWorking(lender, api, key, status))) {
@@ -190,52 +226,32 @@ const borrowPaid = async (
 			} else await lender.refuse();
 			continue;
 		}
-		const micros = costOf(lend, lender.price, response, text);
-		if (micros === undefined) await held.release();
-		else await held.settle(micros);
-		if (response.ok && micros === undefined) {
+		const cost = costOf(lend, lender.price, response, text);
+		const micros = cost ?? 0;
+		await held.settle(micros);
+		if (ok && cost === undefined) {
 			console.error(`${api.name} didn't say what a call cost.`);
 			await lender.refuse();
-		} else if (response.ok) await lender.accept();
-		const paid = Math.min(micros ?? 0, mostPerCall);
+		} else if (ok) await lender.accept();
 		const told = new Headers(response.headers);
-		told.set(costHeader, String(paid / 1_000_000));
+		told.set(costHeader, String(micros / 1_000_000));
 		const again = new Response(text || null, {
 			status,
 			statusText,
 			headers: told,
 		});
-		last = { answer: { ...rest, response: again }, micros: paid };
+		last = { answer: { ...rest, response: again }, micros };
 		if (status !== 403) return last;
 	}
-	if (last) return last;
-	return busy ? { refused: allBusy(api) } : undefined;
+	return last ?? (busy ? allBusy(api) : undefined);
 };
 
 export const borrow = (
 	env: Environment,
 	borrower: Borrower,
 	sent: Sent,
-): Promise<Lent | undefined> =>
+	home: string,
+) =>
 	sent.api.lend
-		? borrowPaid(env, borrower, sent, sent.api.lend)
-		: borrowFree(env, borrower, sent);
-
-export const missingKey = (
-	api: Api,
-	{ asked, offered }: { asked: boolean; offered: boolean },
-) => {
-	const add = `Add your own at ${site}/#${api.id}, and this call will work.`;
-	if (asked)
-		return problem(
-			401,
-			`There's no ${api.name} key you can use right now. ${add}`,
-		);
-	const offer = api.lend
-		? " Or use someone else's there, and pay for each call with credits."
-		: " Or use someone else's there.";
-	return problem(
-		401,
-		`${api.name} needs its own key. ${add}${offered ? offer : ""}`,
-	);
-};
+		? borrowPaid(env, borrower, sent, home, sent.api.lend)
+		: borrowFree(env, borrower, sent, home);

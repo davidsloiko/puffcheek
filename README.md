@@ -53,7 +53,7 @@ Missing one? [Suggest it](https://github.com/davidsloiko/puffcheek/issues/new?ti
 
 An API key that you let others use is different. The server can open it by itself, because it also works when you're not there. Nobody else sees it. You set the price and a monthly limit, and you earn credits.
 
-A Puffcheek key can still do whatever your API keys allow, so use API keys with few permissions. [How it works](https://puffcheek.com/how) has the details and the limits.
+A Puffcheek key can still do whatever your API keys allow, so use API keys with few permissions. [Security](https://puffcheek.com/security) has the details and the limits.
 
 ## Is this the code that's running?
 
@@ -80,44 +80,50 @@ There are no packages to look through, only these files:
 
 | File | Lines | What it does |
 | --- | --: | --- |
-| [public/vault.js](public/vault.js) | 102 | Makes keys, and encrypts API keys with them. Your browser and the server run this same file |
-| [account.ts](account.ts) | 381 | Stores and removes what's in an account |
-| [proxy.ts](proxy.ts) | 295 | Adds the real key to a call and passes it on |
-| [worker.ts](worker.ts) | 198 | Decides what each address does |
-| [billing.ts](billing.ts) | 390 | Credits, through Stripe. Off unless you set STRIPE_KEY |
-| [public/fee.js](public/fee.js) | 5 | What a top-up costs, the same in your browser and on the server |
+| [public/vault.js](public/vault.js) | 101 | Makes keys, and encrypts API keys with them. Your browser and the server run this same file |
+| [proxy.ts](proxy.ts) | 273 | Takes a call, adds the real key and passes it on |
+| [send.ts](send.ts) | 108 | Puts the key where the API reads it, and sends the call |
+| [hiding.ts](hiding.ts) | 63 | Hides the real key if an API's answer repeats it |
+| [account.ts](account.ts) | 316 | Stores and removes what's in an account |
+| [agents.ts](agents.ts) | 144 | Stores Puffcheek keys, and the links that hand them over |
+| [worker.ts](worker.ts) | 182 | Decides what each address does |
+| [environment.ts](environment.ts) | 56 | The database, and what every other file needs from it |
+| [apis.ts](apis.ts) | 2794 | The list of APIs |
+| [catalog.ts](catalog.ts) | 106 | Finds an API in that list, and what a call to it may do |
+| [attempt.ts](attempt.ts) | 52 | The Try it button |
+| [guide.ts](guide.ts) | 96 | What agents read |
 | [public/passkey.js](public/passkey.js) | 93 | Turns a passkey into the secret that logs you in |
-| [send.ts](send.ts) | 107 | Puts the key where the API reads it, and sends the call |
-| [borrow.ts](borrow.ts) | 241 | Makes a call with someone else's key, and works out its cost |
-| [shares.ts](shares.ts) | 223 | API keys that others can use. Off unless you set STRIPE_KEY and SHARE_KEY |
-| [calls.ts](calls.ts) | 30 | Remembers calls, and forgets them after 30 days |
-| [apis.ts](apis.ts) | 2857 | The list of APIs |
-| [guide.ts](guide.ts) | 102 | What agents read |
-| [agents.ts](agents.ts) | 71 | What a key can ask about itself, and links that hand it over |
-| [pages.ts](pages.ts) | 339 | The website |
-| [ui.ts](ui.ts) | 244 | The parts its pages share |
-| [icons.ts](icons.ts) | 131 | The icons |
-| [checks.ts](checks.ts) | 46 | Asks GitHub whether the site still matches this code |
+| [calls.ts](calls.ts) | 40 | Remembers calls, and forgets them after 30 days |
+| [shares.ts](shares.ts) | 222 | API keys that others can use. Off unless you set STRIPE_KEY and SHARE_KEY |
+| [borrow.ts](borrow.ts) | 257 | Makes a call with someone else's key, and works out its cost |
+| [credits.ts](credits.ts) | 114 | Sets credits aside for a call, then moves what it cost |
+| [stripe.ts](stripe.ts) | 284 | Buys credits. Off unless you set STRIPE_KEY |
+| [public/prices.js](public/prices.js) | 52 | Prices, limits and reading amounts, the same in your browser and on the server |
+| [site.ts](site.ts) | 38 | Names and addresses |
+| [pages.ts](pages.ts) | 352 | The website |
+| [ui.ts](ui.ts) | 250 | The parts its pages share |
+| [icons.ts](icons.ts) | 133 | The icons |
+| [checks.ts](checks.ts) | 59 | Asks GitHub whether the site still matches this code |
 | [art.ts](art.ts) | 45 | The hamster and the name |
 | [public/app.js](public/app.js) | 82 | Starts the website in your browser |
-| [public/session.js](public/session.js) | 200 | Logs you in, and loads and saves your account |
+| [public/session.js](public/session.js) | 206 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
 | [public/list.js](public/list.js) | 340 | The list of APIs: search, categories and opening them |
-| [public/calls.js](public/calls.js) | 195 | Edits an example call, sends it and shows the answer |
-| [public/keys.js](public/keys.js) | 353 | Adds and removes your API keys |
-| [public/marks.js](public/marks.js) | 122 | Notes and favorites |
-| [public/account.js](public/account.js) | 357 | The account page |
-| [public/agents.js](public/agents.js) | 146 | Makes, shows and changes Puffcheek keys |
+| [public/calls.js](public/calls.js) | 196 | Edits an example call, sends it and shows the answer |
+| [public/keys.js](public/keys.js) | 355 | Adds and removes your API keys |
+| [public/marks.js](public/marks.js) | 123 | Notes and favorites |
+| [public/account.js](public/account.js) | 359 | The account page |
+| [public/agents.js](public/agents.js) | 164 | Makes, shows and changes Puffcheek keys |
 | [public/dialogs.js](public/dialogs.js) | 194 | Windows, forms and copying |
 | [public/back.js](public/back.js) | 54 | Makes the back button close a popup first |
 | [public/motion.js](public/motion.js) | 141 | Everything that moves |
 | [public/fold.js](public/fold.js) | 89 | Opens and closes APIs and answers in the list |
 | [public/info.js](public/info.js) | 34 | The small cards that explain things |
 | [public/menu.js](public/menu.js) | 29 | The menu next to a button |
-| [public/tools.js](public/tools.js) | 109 | Dates, amounts and other small helpers |
+| [public/tools.js](public/tools.js) | 80 | Dates and other small helpers |
 | [public/head.js](public/head.js) | 22 | Runs first, so nothing jumps while a page loads |
 | [live.ts](live.ts) | 84 | Compares this code with what's running |
 
-[site.test.ts](site.test.ts) shows what each promise above means in practice. Run it with `bun test`.
+The files that end in `.test.ts` show what each promise above means in practice. Run them with `bun test`.
 
 This repository is updated by the same job that deploys puffcheek.com, from the same files.
