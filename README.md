@@ -98,7 +98,7 @@ There are no packages to look through, only these files:
 | [ui.ts](ui.ts) | 244 | The parts its pages share |
 | [icons.ts](icons.ts) | 131 | The icons |
 | [checks.ts](checks.ts) | 46 | Asks GitHub whether the site still matches this code |
-| [art.ts](art.ts) | 44 | The hamster and the name |
+| [art.ts](art.ts) | 45 | The hamster and the name |
 | [public/app.js](public/app.js) | 82 | Starts the website in your browser |
 | [public/session.js](public/session.js) | 200 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
