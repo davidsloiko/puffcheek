@@ -1,9 +1,11 @@
 import { manage } from "./account.ts";
 import { claimKey, describeKey } from "./agents.ts";
+import { cheekSpot } from "./art.ts";
 import { attempt } from "./attempt.ts";
 import { forgetOld } from "./calls.ts";
 import { apiCalled } from "./catalog.ts";
 import { ago, askGitHub, lastCheck } from "./checks.ts";
+import { cheek } from "./cheek.ts";
 import { releaseHolds } from "./credits.ts";
 import { type Context, type Environment, problem } from "./environment.ts";
 import { guide, manual } from "./guide.ts";
@@ -52,7 +54,9 @@ const show = (
 		free: !env.STRIPE_KEY,
 		alone: !canShare(env),
 	};
-	const [before, after] = draw(path, place).split(checkSpot);
+	const [before, after] = draw(path, place)
+		.replace(cheekSpot, cheek)
+		.split(checkSpot);
 	const body = new ReadableStream<Uint8Array>({
 		async start(out) {
 			const send = (text = "") => out.enqueue(new TextEncoder().encode(text));

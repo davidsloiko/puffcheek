@@ -269,6 +269,12 @@ list.onclick = (event) => {
 at("setup").onclick = () => copySetup(at("setup"));
 at("setup-key").onclick = () =>
 	key ? busy(at("setup"), newToken) : enter(undefined, newToken);
+for (const logo of all(".holder a"))
+	logo.onclick = (event) => {
+		if (event.metaKey || event.ctrlKey) return;
+		event.preventDefault();
+		reveal(at(logo.getAttribute("href").slice(1)), true);
+	};
 addEventListener("keydown", (event) => {
 	const { target } = event;
 	if (event.metaKey || event.ctrlKey || event.altKey) return;

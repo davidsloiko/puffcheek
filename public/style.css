@@ -746,6 +746,7 @@ main {
 }
 
 .hero h1 {
+	width: fit-content;
 	font-size: 5.5rem;
 	line-height: 1;
 	letter-spacing: -0.042em;
@@ -778,7 +779,7 @@ main {
 	pointer-events: none;
 }
 
-.hero .column * {
+.hero .column :is(h1, p, .actions *) {
 	pointer-events: auto;
 }
 
@@ -796,8 +797,14 @@ main {
 	width: min(100% - 2 * var(--from) - 26rem, 30rem);
 }
 
-.holder :first-child {
+.holder > :first-child {
 	fill: var(--ink);
+}
+
+.holder image {
+	transform-box: fill-box;
+	transform-origin: center;
+	transition: scale 0.4s var(--spring);
 }
 
 .lead p {
@@ -2046,6 +2053,14 @@ form > .turns {
 	.api:not(.open):has(> .row:hover) {
 		--back: var(--fill);
 	}
+
+	.holder a:hover image {
+		scale: 1.15;
+	}
+}
+
+.holder a:active image {
+	scale: 0.92;
 }
 
 .main:active {

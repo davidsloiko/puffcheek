@@ -86,7 +86,7 @@ There are no packages to look through, only these files:
 | [hiding.ts](hiding.ts) | 63 | Hides the real key if an API's answer repeats it |
 | [account.ts](account.ts) | 316 | Stores and removes what's in an account |
 | [agents.ts](agents.ts) | 144 | Stores Puffcheek keys, and the links that hand them over |
-| [worker.ts](worker.ts) | 182 | Decides what each address does |
+| [worker.ts](worker.ts) | 186 | Decides what each address does |
 | [environment.ts](environment.ts) | 56 | The database, and what every other file needs from it |
 | [apis.ts](apis.ts) | 2794 | The list of APIs |
 | [catalog.ts](catalog.ts) | 106 | Finds an API in that list, and what a call to it may do |
@@ -104,11 +104,12 @@ There are no packages to look through, only these files:
 | [ui.ts](ui.ts) | 250 | The parts its pages share |
 | [icons.ts](icons.ts) | 133 | The icons |
 | [checks.ts](checks.ts) | 59 | Asks GitHub whether the site still matches this code |
-| [art.ts](art.ts) | 45 | The hamster and the name |
+| [art.ts](art.ts) | 24 | The hamster and the name |
+| [cheek.ts](cheek.ts) | 90 | Picks the logos in the hamster's cheek |
 | [public/app.js](public/app.js) | 82 | Starts the website in your browser |
 | [public/session.js](public/session.js) | 206 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
-| [public/list.js](public/list.js) | 340 | The list of APIs: search, categories and opening them |
+| [public/list.js](public/list.js) | 346 | The list of APIs: search, categories and opening them |
 | [public/calls.js](public/calls.js) | 196 | Edits an example call, sends it and shows the answer |
 | [public/keys.js](public/keys.js) | 355 | Adds and removes your API keys |
 | [public/marks.js](public/marks.js) | 123 | Notes and favorites |

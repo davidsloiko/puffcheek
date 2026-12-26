@@ -1,6 +1,7 @@
 import { expect, spyOn, test } from "bun:test";
 import { readdirSync } from "node:fs";
 import { apis } from "./apis.ts";
+import { cheek } from "./cheek.ts";
 import { scripts, site } from "./site.ts";
 import {
 	ask,
@@ -145,6 +146,20 @@ test("agents get the guide, people get the site", async () => {
 test("an API's page opens it in the list", async () => {
 	const seen = await ask(`${site}/fred`, { headers: { Accept: "text/html" } });
 	expect(seen.headers.get("location")).toBe(`${site}/#fred`);
+});
+
+test("the cheek holds different APIs on each load, and each one is in the list", async () => {
+	const held = (html: string) =>
+		[...html.matchAll(/<a href="#([\w-]+)" tabindex="-1"/g)].map(
+			([, id]) => id,
+		);
+	const page = await pageAt("/");
+	expect(held(page)).toHaveLength(15);
+	for (const id of held(page))
+		expect(page).toInclude(`<li class="api shape" id="${id}"`);
+	expect(held(await pageAt("/"))).not.toEqual(held(page));
+	for (let load = 0; load < 100; load++)
+		expect(new Set(held(cheek())).size).toBe(15);
 });
 
 test("every button has an icon", async () => {
