@@ -105,7 +105,7 @@ There are no packages to look through, only these files:
 | [icons.ts](icons.ts) | 133 | The icons |
 | [checks.ts](checks.ts) | 59 | Asks GitHub whether the site still matches this code |
 | [art.ts](art.ts) | 24 | The hamster and the name |
-| [cheek.ts](cheek.ts) | 90 | Picks the logos in the hamster's cheek |
+| [cheek.ts](cheek.ts) | 88 | Picks the logos in the hamster's cheek |
 | [public/app.js](public/app.js) | 82 | Starts the website in your browser |
 | [public/session.js](public/session.js) | 206 | Logs you in, and loads and saves your account |
 | [public/entry.js](public/entry.js) | 106 | The log in and sign up window |
